@@ -3,7 +3,7 @@
    Cache-first for app assets; network-first for navigation.
    ========================================================= */
 
-const CACHE_NAME = "novex-cache-v4";
+const CACHE_NAME = "novex-cache-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -42,20 +42,26 @@ self.addEventListener("fetch", event => {
   // Do not intercept TMDB, streaming providers, or other third-party services.
   if (url.origin !== self.location.origin) return;
 
-  // Keep navigation fresh, with an offline homepage fallback.
+  // Keep navigation fresh. Only cache the homepage as the offline fallback.
+  // Account/admin/creator pages must never overwrite the homepage cache entry.
   if (request.mode === "navigate") {
+    const isHome = url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
     event.respondWith(
       fetch(request)
         .then(response => {
-          if (response && response.ok) {
+          if (isHome && response && response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
           }
           return response;
         })
-        .catch(() => caches.match(request).then(
-          cached => cached || caches.match("./index.html")
-        ))
+        .catch(() => {
+          if (!isHome) return new Response(
+            "You are offline. Reconnect to use Novex accounts and creator tools.",
+            { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+          );
+          return caches.match("./index.html");
+        })
     );
     return;
   }
