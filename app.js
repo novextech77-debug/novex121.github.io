@@ -980,7 +980,7 @@
         setDetailsButtonState($("detailsFavorite"), await dbExists(STORE_FAVORITES, detailsMedia.id));
         setDetailsButtonState($("detailsDownload"), await dbExists(STORE_DOWNLOADS, String(detailsMedia.id) + ":" + type));
 
-        if (true) {
+        {
             try {
                 const response = await fetch(getApiUrl(type + "/" + item.id, {append_to_response:"similar"}));
                 if (response.ok) {
