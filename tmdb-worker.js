@@ -20,7 +20,7 @@ export default {
  async fetch(request,env){
   const origin=request.headers.get("Origin");
   if(origin && origin!==ORIGIN) return new Response("Forbidden",{status:403});
-  if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"});
+  if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"GET, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Vary":"Origin"}});
   if(request.method!=="GET") return reply({error:"Method not allowed"},405);
   const incoming=new URL(request.url);
   const endpoint=incoming.searchParams.get("endpoint")||"";
