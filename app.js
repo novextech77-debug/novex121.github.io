@@ -9,12 +9,8 @@
        CONFIGURATION
        ========================================================= */
 
-    // IMPORTANT:
-    // Do NOT use a publicly exposed key in production.
-    // Replace this with your NEW TMDB key for local testing.
-    const TMDB_API_KEY = "4cace2e053c8bc8ae6ed960c3518c853";
-
-    const TMDB_BASE = "https://api.themoviedb.org/3";
+    // TMDB credentials stay on the Cloudflare Worker, never in browser code.
+    const TMDB_PROXY = "https://novex-tmdb-proxy.novextech77.workers.dev/";
     const TMDB_IMAGE = "https://image.tmdb.org/t/p/";
 
     const DB_NAME = "NovexAppDB";
@@ -420,33 +416,15 @@
        ========================================================= */
 
     function getApiUrl(endpoint, params = {}) {
-        const url = new URL(
-            `${TMDB_BASE}/${endpoint}`
-        );
+        const url = new URL(TMDB_PROXY);
+        url.searchParams.set("endpoint", String(endpoint).replace(/^\\/+/, ""));
+        url.searchParams.set("language", currentLang);
 
-        url.searchParams.set(
-            "api_key",
-            TMDB_API_KEY
-        );
-
-        url.searchParams.set(
-            "language",
-            currentLang
-        );
-
-        Object.entries(params).forEach(
-            ([key, value]) => {
-                if (
-                    value !== undefined &&
-                    value !== null
-                ) {
-                    url.searchParams.set(
-                        key,
-                        value
-                    );
-                }
+        Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== null) {
+                url.searchParams.set(key, value);
             }
-        );
+        });
 
         return url.toString();
     }
@@ -456,17 +434,6 @@
         params = {},
         fallback = []
     ) {
-        if (
-            !TMDB_API_KEY ||
-            TMDB_API_KEY === "YOUR_NEW_TMDB_API_KEY"
-        ) {
-            console.warn(
-                "TMDB API key has not been configured."
-            );
-
-            return fallback;
-        }
-
         try {
             const response = await fetch(
                 getApiUrl(endpoint, params)
@@ -1013,7 +980,7 @@
         setDetailsButtonState($("detailsFavorite"), await dbExists(STORE_FAVORITES, detailsMedia.id));
         setDetailsButtonState($("detailsDownload"), await dbExists(STORE_DOWNLOADS, String(detailsMedia.id) + ":" + type));
 
-        if (TMDB_API_KEY !== "YOUR_NEW_TMDB_API_KEY") {
+        if (true) {
             try {
                 const response = await fetch(getApiUrl(type + "/" + item.id, {append_to_response:"similar"}));
                 if (response.ok) {
@@ -1052,10 +1019,6 @@
     async function loadDetailsEpisodes(seasonNumber) {
         if (!detailsMedia || detailsMedia.media_type !== "tv") return;
         detailsEpisodeList.innerHTML = '<div class="details-loading">Loading episodes...</div>';
-        if (TMDB_API_KEY === "YOUR_NEW_TMDB_API_KEY") {
-            detailsEpisodeList.innerHTML = '<div class="details-loading">Add your TMDB key to load episode information.</div>';
-            return;
-        }
         try {
             const response = await fetch(getApiUrl("tv/" + detailsMedia.id + "/season/" + seasonNumber));
             if (!response.ok) throw new Error("HTTP " + response.status);
