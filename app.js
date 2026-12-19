@@ -417,7 +417,7 @@
 
     function getApiUrl(endpoint, params = {}) {
         const url = new URL(TMDB_PROXY);
-        url.searchParams.set("endpoint", String(endpoint).replace(/^\\/+/, ""));
+        url.searchParams.set("endpoint", String(endpoint).replace(/^\/+/, ""));
         url.searchParams.set("language", currentLang);
 
         Object.entries(params).forEach(([key, value]) => {
