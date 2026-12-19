@@ -3,7 +3,7 @@
    Cache-first for app assets; network-first for navigation.
    ========================================================= */
 
-const CACHE_NAME = "novex-cache-v5";
+const CACHE_NAME = "novex-cache-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
