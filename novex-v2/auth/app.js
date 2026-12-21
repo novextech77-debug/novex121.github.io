@@ -79,8 +79,8 @@ $("authForm").addEventListener("submit", async (event) => {
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      notify("You're signed in. Your account is ready.", "success");
-      // Later, route into the Novex 2.0 catalogue/dashboard.
+      notify("You're signed in. Opening Novex…", "success");
+      window.location.assign("../index.html");
     }
   } catch (error) {
     notify(error.message || "Something went wrong. Please try again.", "error");
