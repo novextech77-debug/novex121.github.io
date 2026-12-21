@@ -49,9 +49,9 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - Low-rated titles are presented for human review; reversible unpublishing is not yet wired into the queue.
 - Movie download pipeline is not yet implemented.
 - Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
-- Added `novex-v2/api/analytics-worker.js` with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint.
+- Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint.
 - Added an admin Viewer analytics page for 24-hour, 7-day, 30-day and all-time windows, including title/episode breakdowns.
-- Analytics Worker deployment, its server-only Supabase service-role secret, and player heartbeat integration are still pending; counts are not yet live or production-authoritative.
+- Analytics Worker deployment is complete. Its server-only `SUPABASE_SERVICE_ROLE_KEY` secret and viewer-player heartbeat integration are still pending; counts are not yet live or production-authoritative.
 
 ## Acceptance criteria
 
