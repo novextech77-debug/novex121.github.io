@@ -112,7 +112,9 @@ export default {
     let activeOffers=[];
     if(ids.length){
      const offerQuery=new URLSearchParams({select:"title_id,label,starts_at,ends_at",enabled:"eq.true",starts_at:"lte."+now,ends_at:"gt."+now,title_id:"in.("+ids.join(",")+")"});
-     const offerResponse=await supabaseRequest(env,"/rest/v1/limited_time_free_offers?"+offerQuery.toString());
+     const authorization=request.headers.get("Authorization")||"";
+     const viewerToken=authorization.startsWith("Bearer ")?authorization.slice(7):undefined;
+     const offerResponse=await supabaseRequest(env,"/rest/v1/limited_time_free_offers?"+offerQuery.toString(),{},viewerToken);
      if(offerResponse.ok) activeOffers=await offerResponse.json();
     }
     const offerMap=new Map(activeOffers.map(o=>[o.title_id,o]));
