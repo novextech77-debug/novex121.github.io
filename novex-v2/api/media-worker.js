@@ -106,7 +106,7 @@ async function hasCreatorDistributionDeclaration(env, titleId, token) {
   const q = new URLSearchParams({
     select: "id,status,streaming_allowed,territory_codes,starts_at,ends_at",
     title_id: "eq." + titleId,
-    status: "in.(pending,verified)",
+    status: "eq.verified",
     streaming_allowed: "eq.true"
   });
   const response = await sb(env, "/rest/v1/content_licenses?" + q.toString(), {}, token);
@@ -176,7 +176,7 @@ async function createUpload(request, env, auth) {
       created_by: auth.user.id
     })
   }, auth.token);
-  if (!assetResponse.ok) return json({ error: "Could not create video asset record" }, 502);
+  if (!assetResponse.ok) { const detail = (await assetResponse.text()).slice(0, 900); console.error(JSON.stringify({ event: "video_asset_insert_failed", status: assetResponse.status, detail })); return json({ error: "Could not create video asset record: " + detail }, assetResponse.status >= 400 && assetResponse.status < 600 ? 502 : 502); }
   const assets = await assetResponse.json();
   const asset = assets[0];
   if (!asset?.id) return json({ error: "Video asset record was not returned" }, 502);
@@ -187,7 +187,7 @@ async function createUpload(request, env, auth) {
   }, auth.token);
   if (!jobResponse.ok) {
     await updateRow(env, "video_assets", asset.id, { processing_status: "error" }, auth.token);
-    return json({ error: "Could not create upload job" }, 502);
+    const detail = (await jobResponse.text()).slice(0, 900); console.error(JSON.stringify({ event: "upload_job_insert_failed", status: jobResponse.status, detail })); return json({ error: "Could not create upload job: " + detail }, 502);
   }
   const jobs = await jobResponse.json();
   const job = jobs[0];
