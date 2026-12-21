@@ -549,6 +549,29 @@ async function deleteMovie(env, auth, titleId) {
   return json({ deleted: true, title: title.title, deleted_stream_videos: deletedStreamVideos });
 }
 
+async function deleteVideoAsset(env, auth, assetId) {
+  if (!isUuid(assetId)) return json({ error: "A valid video asset ID is required" }, 400);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,title_id&id=eq." + assetId, {}, auth.token);
+  if (!assetRes.ok) return json({ error: "Unable to load the video asset" }, 502);
+  const asset = (await assetRes.json())[0]; if (!asset) return json({ error: "Uploaded video asset not found" }, 404);
+  if (asset.provider === "cloudflare_stream" && asset.provider_video_id) {
+    if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Stream deletion is not configured; the upload record was kept." }, 503);
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id), { method: "DELETE", headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN } });
+    if (response.status !== 404) { const payload = await response.json().catch(() => ({})); if (!response.ok || payload?.success === false) return json({ error: "Cloudflare Stream could not delete this video. Its Novex record was kept." }, 502); }
+  }
+  const jobs = await sb(env, "/rest/v1/novex_upload_jobs?video_asset_id=eq." + assetId, { method: "DELETE", headers: { Prefer: "return=minimal" } }, auth.token);
+  if (!jobs.ok) return json({ error: "The video file was removed, but its upload record could not be cleared. Retry this deletion." }, 502);
+  const removed = await sb(env, "/rest/v1/video_assets?id=eq." + assetId, { method: "DELETE", headers: { Prefer: "return=representation" } }, auth.token);
+  if (!removed.ok) return json({ error: "The video file was removed, but its Novex asset record could not be deleted. Retry this deletion." }, 502);
+  const rows = await removed.json().catch(() => []); if (!rows.length) return json({ error: "The asset record was not deleted. Refresh and retry." }, 409);
+  return json({ deleted: true, title_id: asset.title_id, deleted_stream_video: Boolean(asset.provider_video_id) });
+}
+async function deleteAllVideoAssets(env, auth) {
+  const response = await sb(env, "/rest/v1/video_assets?select=id", {}, auth.token); if (!response.ok) return json({ error: "Unable to list uploaded video assets" }, 502);
+  const assets = await response.json(); let deleted = 0;
+  for (const asset of assets) { const result = await deleteVideoAsset(env, auth, asset.id); if (result.status !== 200) { const detail = await result.json().catch(() => ({})); return json({ error: "Deleted " + deleted + " of " + assets.length + " uploads. " + (detail.error || "The next upload could not be deleted."), deleted_assets: deleted }, 502); } deleted++; }
+  return json({ deleted: true, deleted_assets: deleted });
+}
 async function uploadStatus(env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
@@ -639,6 +662,15 @@ export default {
         const access = await requireAdmin(request, env);
         if (access.error) return cors(access.error, origin);
         return cors(await deleteMovie(env, access.auth, deleteMovieMatch[1]), origin);
+      }
+      if (url.pathname === "/v1/admin/assets" && request.method === "DELETE") {
+        const access = await requireAdmin(request, env); if (access.error) return cors(access.error, origin);
+        return cors(await deleteAllVideoAssets(env, access.auth), origin);
+      }
+      const deleteAssetMatch = url.pathname.match(/^\/v1\/admin\/assets\/([0-9a-f-]{36})$/i);
+      if (deleteAssetMatch && request.method === "DELETE") {
+        const access = await requireAdmin(request, env); if (access.error) return cors(access.error, origin);
+        return cors(await deleteVideoAsset(env, access.auth, deleteAssetMatch[1]), origin);
       }
       if (url.pathname === "/v1/admin/uploads" && request.method === "POST") {
         const access = await requireContentTeam(request, env);
