@@ -80,7 +80,8 @@ $("authForm").addEventListener("submit", async (event) => {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       notify("You're signed in. Opening Novex…", "success");
-      window.location.assign("../index.html");
+      const next = new URLSearchParams(window.location.search).get("next");
+      window.location.assign(next === "admin" ? "../admin/" : "../index.html");
     }
   } catch (error) {
     notify(error.message || "Something went wrong. Please try again.", "error");
