@@ -40,7 +40,7 @@ To verify the credential end to end, an authorized Studio account still needs a 
 
 - Uploads are limited to content managers and admins; the test creator account is not automatically granted upload access.
 - A title must have a verified, active streaming licence for Zambia before an upload can be provisioned.
-- The admin website is still on the development branch and is not deployed.
+- The admin website is served from the Novex Stream 2.0 Pages deployment at `/admin/`; the connected production branch is `novex-stream-2.0-development`.
 - The viewer playback-token route is now deployed. It requires signed URLs, issues four-hour tokens, and restricts them to Zambia. The viewer dashboard player has been connected to this route with HLS adaptive playback and episode selection. Actual playback still needs a real licensed, fully processed video and an authenticated test account.
 - Poster/backdrop/subtitle R2 uploads and Stream webhooks are not implemented yet.
 - End-to-end upload testing still requires a verified ZM licence, a permitted Studio account, and a successful real upload.
