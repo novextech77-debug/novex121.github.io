@@ -22,7 +22,7 @@ Current limits: 10 GB per file and a maximum video duration reservation of 10,80
 
 ## Stream credential status
 
-<badge>Configured</badge> The Cloudflare account now lists the `CLOUDFLARE_STREAM_API_TOKEN` secret binding on `novex-stream-media-api`. Only its name and secret type are visible through configuration inspection; the credential value remains private.
+**Status: CONFIGURED** The Cloudflare account now lists the `CLOUDFLARE_STREAM_API_TOKEN` secret binding on `novex-stream-media-api`. Only its name and secret type are visible through configuration inspection; the credential value remains private.
 
 The account ID, Supabase URL and publishable key are configured as non-secret Worker variables. The R2 bucket binding is present but is not yet used by the video-ingestion routes.
 
