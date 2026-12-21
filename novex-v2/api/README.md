@@ -7,7 +7,7 @@ The media API is a separate Cloudflare Worker so video ingestion can be deployed
 - Source: `media-worker.js`
 - Development branch: `novex-stream-2.0-development`
 - R2 binding: `NOVEX_ASSETS` → `novex-assets` (EU jurisdiction)
-- Supabase connection: publishable key and project URL only; no service-role key.
+- Supabase connection: publishable key and project URL for viewer-scoped checks; optional server-only `SUPABASE_SECRET_KEY` for creating private playback-session records. No service-role key is used.
 
 ## Upload workflow
 
@@ -30,7 +30,7 @@ To verify the credential end to end, an authorized Studio account still needs a 
 
 ## API routes
 
-- `GET /health` — non-sensitive service/configuration status.
+- `GET /health` — non-sensitive service/configuration status (`stream_configured` and `analytics_configured`).
 - `POST /v1/playback/token` — signed-in viewer playback authorization. Checks published status, current ZM streaming rights, premium entitlement where required, correct episode ownership, ready primary Stream asset, and signed-URL protection before issuing a four-hour geo-restricted token.
 - `POST /v1/admin/uploads` — create a protected upload job.
 - `POST /v1/admin/uploads/{jobId}/tus` — provision the one-time TUS upload URL.
@@ -41,7 +41,7 @@ To verify the credential end to end, an authorized Studio account still needs a 
 - Uploads are limited to content managers and admins; the test creator account is not automatically granted upload access.
 - A title must have a verified, active streaming licence for Zambia before an upload can be provisioned.
 - The admin website is still on the development branch and is not deployed.
-- The viewer playback-token route is now deployed. It requires signed URLs, issues short-lived tokens, and restricts them to Zambia. The viewer dashboard player has been connected to this route; actual playback still needs a real licensed, fully processed video and an authenticated test account.
+- The viewer playback-token route is now deployed. It requires signed URLs, issues four-hour tokens, and restricts them to Zambia. The viewer dashboard player has been connected to this route with HLS adaptive playback and episode selection. Actual playback still needs a real licensed, fully processed video and an authenticated test account.
 - Poster/backdrop/subtitle R2 uploads and Stream webhooks are not implemented yet.
 - End-to-end upload testing still requires a verified ZM licence, a permitted Studio account, and a successful real upload.
 
