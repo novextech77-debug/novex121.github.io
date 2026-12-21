@@ -20,3 +20,4 @@ create index if not exists playback_sessions_user_started_idx on public.playback
 alter table public.playback_sessions enable row level security;
 revoke all on public.playback_sessions from public, anon, authenticated;
 grant select, insert, update, delete on public.playback_sessions to service_role;
+create policy "No direct viewer or browser access to playback analytics" on public.playback_sessions for all to anon, authenticated using (false) with check (false);
