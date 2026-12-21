@@ -4,13 +4,13 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 
 ## Viewer experience
 
-### Movie downloads
-- Viewers can download movies only when the title's licence explicitly permits offline/download rights in the viewer's territory.
-- Download eligibility also checks the viewer's plan/entitlement and the title's free/premium access rules.
-- Downloads must use an authorized, time-limited delivery flow. Never expose a permanent raw Cloudflare Stream URL or API credential in the browser.
-- Show download progress, pause/resume where supported, storage usage, and a My Downloads library.
-- Clearly handle expiry, revoked rights, unavailable titles, and device storage limitations.
-- Do not enable downloads for series or anime in this first scope unless that requirement is explicitly expanded later.
+### Free downloads for movies, series and anime
+- The viewer UI exposes movie download actions and episode download actions for series/anime.
+- Episodic downloads require a selected episode belonging to the selected title.
+- The media API checks published status, active verified download rights for the viewer's territory, ready primary media, signed URL enforcement and legacy Premium entitlement.
+- Signed download URLs expire after 30 minutes; never expose a permanent raw Stream URL or API credential.
+- The browser download history is device-local and records requests, not verified completed downloads. It is not DRM-protected offline playback or a cloud-synced library.
+- End-to-end download verification remains blocked until a published movie and at least one licensed, ready episode are available.
 
 ### Viewer ratings
 - Signed-in viewers can rate a title from 1 to 5 stars.
@@ -47,7 +47,7 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - Viewer dashboard now shows a 1–5 star rating control on movie cards, saves one rating per signed-in viewer, and displays the average/count summary.
 - Admin dashboard now has separate highest- and lowest-rated movie queues with a configurable minimum rating-count threshold.
 - Low-rated titles are presented for human review. The Admin content library now has a deliberate, reversible Unpublish action for published titles; it moves a title to the explicit unpublished state while preserving media, rights records, ratings and viewer history.
-- Movie download pipeline is not yet implemented.
+- The media Worker now implements signed MP4 preparation for movies and individual series/anime episodes. This code path still needs authenticated end-to-end validation with eligible content.
 - Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
 - Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with owner-only server-timed heartbeats and a role-checked aggregate analytics endpoint. Playback sessions are created server-side by the media Worker after authorization. Its `SUPABASE_SECRET_KEY` secret is configured.
 - Deployed a signed playback-token endpoint on `novex-stream-media-api`. It verifies published status, Zambian streaming rights, premium entitlements, episode ownership, ready media, and Cloudflare Stream signed-URL enforcement before returning a four-hour token restricted to Zambia.
@@ -65,7 +65,7 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 5. Removing a low-rated movie requires a deliberate confirmation and uses reversible unpublishing/archive semantics.
 6. Admin/authorized content managers can see private play counts for movies, series, anime, and episode breakdowns.
 7. A normal viewer cannot access analytics routes, views, or raw event records.
-8. Only movies with appropriate rights and entitlements can be downloaded; no public permanent media URL is exposed.
+8. Only published movies or selected published episodes with appropriate rights and entitlements can be downloaded; no public permanent media URL is exposed.
 
 
 ## Premium rollout status
@@ -86,3 +86,15 @@ The viewer library records download requests on the current device; it is not a 
 ## Licence email reminders
 
 The admin dashboard continues to show verified rights expiring within seven days. The intended email recipient is Novextech77@gmail.com. Automated email delivery is not active yet because the Cloudflare account currently has no onboarded custom sending domain. Once a sender domain is available and verified, configure Cloudflare Email Sending and the scheduled reminder worker before treating email delivery as enabled.
+
+
+## PWA, search and Android release readiness
+
+- The development branch now includes a web app manifest, SVG app mark, service worker, public welcome page, robots.txt and sitemap.xml.
+- The service worker caches only the public/app shell and same-origin static assets; it does not cache authenticated API responses, playback URLs or video streams.
+- The original Novex red logo intro animation has been restored on the 2.0 welcome and viewer entry points, with reduced-motion support.
+- The viewer dashboard is authentication-gated and marked noindex. Search engines should index the public welcome page, not private account or admin pages.
+- The current sitemap/canonical URLs use the Pages preview domain and must be updated after the custom domain is selected and attached.
+- The PWA install prompt is browser-dependent; verify installability on Android Chrome after the current deployment succeeds.
+- No Android APK/AAB has been built or signed yet. A Trusted Web Activity or native wrapper requires a final HTTPS domain, package ID, signing key, Digital Asset Links file and device QA. Google Play submissions should use an Android App Bundle (AAB), not a standalone APK.
+- Google Search Console ownership verification and sitemap submission remain manual release tasks after the custom domain is live.
