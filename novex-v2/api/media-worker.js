@@ -572,15 +572,66 @@ async function prepareMovieDownload(request, env, auth) {
   const episodePart = episode ? "-S" + String(episode.season_number || 1).padStart(2, "0") + "E" + String(episode.episode_number || 1).padStart(2, "0") : "";
   const safeName = (baseName + episodePart).slice(0, 90);
   const signedBase = video.playback.hls.replace(asset.provider_video_id, signedToken).replace(/\/manifest\/video\.m3u8(?:\?.*)?$/, "");
+  const fileName = safeName + ".mp4";
+  const expiresIso = new Date(expiresAt * 1000).toISOString();
+  const recordRes = await serviceSb(env, "/rest/v1/download_records", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      user_id: auth.user.id,
+      title_id: title.id,
+      episode_id: episode?.id || null,
+      title_snapshot: episode ? title.title + " · " + (episode.title || "Episode " + episode.episode_number) : title.title,
+      file_name: fileName,
+      status: "link_issued",
+      country_code: String(request.cf?.country || "").toUpperCase() || null,
+      expires_at: expiresIso
+    })
+  });
+  if (!recordRes?.ok) {
+    console.error(JSON.stringify({ event: "download_record_insert_failed", status: recordRes?.status || 0 }));
+    return json({ error: "The download was prepared, but Novex could not save its download record. Please retry." }, 502);
+  }
+  const record = (await recordRes.json())[0];
   return json({
     status: "ready",
+    download_id: record?.id || null,
     title: episode ? title.title + " · " + (episode.title || "Episode " + episode.episode_number) : title.title,
-    file_name: safeName + ".mp4",
+    file_name: fileName,
     download_url: signedBase + "/downloads/default.mp4?filename=" + encodeURIComponent(safeName),
-    expires_at: new Date(expiresAt * 1000).toISOString()
+    expires_at: expiresIso
   });
 }
 
+async function viewerDownloadHistory(env, auth) {
+  const query = new URLSearchParams({ select: "id,title_id,episode_id,title_snapshot,file_name,status,issued_at,expires_at", user_id: "eq." + auth.user.id, order: "issued_at.desc", limit: "100" });
+  const response = await serviceSb(env, "/rest/v1/download_records?" + query.toString());
+  if (!response?.ok) return json({ error: "Download history is temporarily unavailable." }, 502);
+  return json({ items: await response.json() });
+}
+async function adminDownloadSummary(env, auth) {
+  const query = new URLSearchParams({ select: "id,user_id,title_id,status,issued_at", order: "issued_at.desc", limit: "10000" });
+  const response = await serviceSb(env, "/rest/v1/download_records?" + query.toString());
+  if (!response?.ok) return json({ error: "Download analytics are temporarily unavailable." }, 502);
+  const rows = await response.json();
+  const grouped = new Map();
+  for (const row of rows) {
+    const item = grouped.get(row.title_id) || { title_id: row.title_id, requests: 0, unique_users: new Set(), latest_request: row.issued_at };
+    item.requests++;
+    item.unique_users.add(row.user_id);
+    if (row.issued_at > item.latest_request) item.latest_request = row.issued_at;
+    grouped.set(row.title_id, item);
+  }
+  const titleIds = [...grouped.keys()];
+  let titles = [];
+  if (titleIds.length) {
+    const titleRes = await serviceSb(env, "/rest/v1/titles?select=id,title,content_type&id=in.(" + titleIds.join(",") + ")");
+    if (titleRes?.ok) titles = await titleRes.json();
+  }
+  const titleMap = new Map(titles.map(t => [t.id, t]));
+  const items = [...grouped.values()].map(x => ({ ...x, unique_users: x.unique_users.size, title: titleMap.get(x.title_id)?.title || "Deleted title", content_type: titleMap.get(x.title_id)?.content_type || "unknown" })).sort((a,b) => b.requests-a.requests);
+  return json({ total_requests: rows.length, unique_users: new Set(rows.map(x => x.user_id)).size, items });
+}
 async function requireAdmin(request, env) {
   const auth = await session(request, env);
   if (!auth) return { error: json({ error: "Authentication required" }, 401) };
@@ -752,6 +803,16 @@ export default {
         const auth = await session(request, env);
         if (!auth) return cors(json({ error: "Authentication required" }, 401), origin);
         return cors(await prepareMovieDownload(request, env, auth), origin);
+      }
+      if (url.pathname === "/v1/downloads/history" && request.method === "GET") {
+        const auth = await session(request, env);
+        if (!auth) return cors(json({ error: "Authentication required" }, 401), origin);
+        return cors(await viewerDownloadHistory(env, auth), origin);
+      }
+      if (url.pathname === "/v1/admin/downloads" && request.method === "GET") {
+        const access = await requireAdmin(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await adminDownloadSummary(env, access.auth), origin);
       }
       if (url.pathname === "/v1/playback/token" && request.method === "POST") {
         const auth = await session(request, env);
