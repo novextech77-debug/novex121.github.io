@@ -539,12 +539,32 @@ async function uploadStatus(env, auth, jobId) {
   const ready = video.readyToStream === true;
   const assetStatus = failed ? "error" : ready ? "ready" : "processing";
   const jobStatus = failed ? "failed" : ready ? "completed" : "processing";
+  const assetInfoRes = await sb(env, "/rest/v1/video_assets?select=title_id,episode_id,asset_kind&id=eq." + job.video_asset_id, {}, auth.token);
+  if (!assetInfoRes.ok) return json({ error: "Unable to load the uploaded asset record." }, 502);
+  const assetInfo = (await assetInfoRes.json())[0];
   const assetPatch = {
     processing_status: assetStatus,
     duration_seconds: Number.isFinite(video.duration) ? Math.round(video.duration) : null
   };
+  if (assetInfo?.asset_kind === "main" && failed) assetPatch.is_primary = false;
+  if (assetInfo?.asset_kind === "main" && ready) {
+    const primaryQuery = new URLSearchParams({
+      title_id: "eq." + assetInfo.title_id,
+      asset_kind: "eq.main",
+      id: "neq." + job.video_asset_id
+    });
+    if (assetInfo.episode_id) primaryQuery.set("episode_id", "eq." + assetInfo.episode_id);
+    else primaryQuery.set("episode_id", "is.null");
+    const clearPrevious = await sb(env, "/rest/v1/video_assets?" + primaryQuery.toString(), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ is_primary: false })
+    }, auth.token);
+    if (!clearPrevious.ok) return json({ error: "The new main video is ready, but the previous primary asset could not be switched safely." }, 502);
+    assetPatch.is_primary = true;
+  }
   const jobPatch = { status: jobStatus, error_message: failed ? (video.status?.errorReasonText || "Stream processing failed") : null };
-  await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token);
+  if (!await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token)) return json({ error: "Could not save the latest video processing state." }, 502);
   await updateRow(env, "novex_upload_jobs", job.id, jobPatch, auth.token);
   return json({
     job: { ...job, status: jobStatus, error_message: jobPatch.error_message },
