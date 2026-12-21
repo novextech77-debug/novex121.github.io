@@ -453,10 +453,11 @@ async function prepareMovieDownload(request, env, auth) {
     if (!episodeRes.ok) return json({ error: "Unable to validate episode." }, 502);
     episode = (await episodeRes.json())[0];
     if (!episode) return json({ error: "Episode not found." }, 404);
-    const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id&id=eq." + episode.season_id, {}, auth.token);
-    if (!seasonRes.ok || (await seasonRes.json())[0]?.title_id !== title.id) {
-      return json({ error: "This episode does not belong to the selected title." }, 400);
-    }
+    const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id,season_number&id=eq." + episode.season_id, {}, auth.token);
+    if (!seasonRes.ok) return json({ error: "Unable to validate episode season." }, 502);
+    const season = (await seasonRes.json())[0];
+    if (!season || season.title_id !== title.id) return json({ error: "This episode does not belong to the selected title." }, 400);
+    episode.season_number = season.season_number;
   }
   const downloadRights = await activeDistributionPermission(env, title.id, request.cf?.country, true);
   if (!downloadRights.ok) return json({ error: "Unable to verify download rights." }, 502);
