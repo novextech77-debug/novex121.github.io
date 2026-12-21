@@ -397,24 +397,15 @@ async function createPlaybackToken(request, env, auth) {
   if (!tokenPayload?.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed playback token." }, 502);
   let analyticsSessionId = null;
   if (env.SUPABASE_SECRET_KEY && isUuid(body.client_session_key)) {
-    const sessionRes = await serviceSb(env, "/rest/v1/playback_sessions", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        user_id: auth.user.id,
-        title_id: title.id,
-        episode_id: body.episode_id || null,
-        client_session_key: body.client_session_key
-      })
-    });
-    if (sessionRes?.ok) {
-      analyticsSessionId = (await sessionRes.json())[0]?.id || null;
-    } else if (sessionRes?.status === 409) {
-      const existing = await serviceSb(env, "/rest/v1/playback_sessions?select=id&user_id=eq." +
-        auth.user.id + "&client_session_key=eq." + body.client_session_key);
-      if (existing?.ok) analyticsSessionId = (await existing.json())[0]?.id || null;
-    } else {
-      console.error(JSON.stringify({ event: "playback_analytics_session_create_failed", status: sessionRes?.status || 0 }));
+    const recentSince = new Date(Date.now() - 30000).toISOString();
+    const recentQuery = new URLSearchParams({ select: "id", user_id: "eq." + auth.user.id, title_id: "eq." + title.id, episode_id: body.episode_id ? "eq." + body.episode_id : "is.null", started_at: "gte." + recentSince, order: "started_at.desc", limit: "1" });
+    const recent = await serviceSb(env, "/rest/v1/playback_sessions?" + recentQuery.toString());
+    if (recent?.ok) analyticsSessionId = (await recent.json())[0]?.id || null;
+    if (!analyticsSessionId) {
+      const sessionRes = await serviceSb(env, "/rest/v1/playback_sessions", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ user_id: auth.user.id, title_id: title.id, episode_id: body.episode_id || null, client_session_key: body.client_session_key }) });
+      if (sessionRes?.ok) analyticsSessionId = (await sessionRes.json())[0]?.id || null;
+      else if (sessionRes?.status === 409) { const existing = await serviceSb(env, "/rest/v1/playback_sessions?select=id&user_id=eq." + auth.user.id + "&client_session_key=eq." + body.client_session_key); if (existing?.ok) analyticsSessionId = (await existing.json())[0]?.id || null; }
+      else console.error(JSON.stringify({ event: "playback_analytics_session_create_failed", status: sessionRes?.status || 0 }));
     }
   }
   return json({
