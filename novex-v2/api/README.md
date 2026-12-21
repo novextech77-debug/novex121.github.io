@@ -68,3 +68,12 @@ The database table `public.playback_sessions` is RLS-enabled and has no grants f
 The analytics Worker is deployed with observability logs and traces enabled, and its `SUPABASE_SECRET_KEY` secret is configured. For secure session creation, add that same secret API key as a second Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-media-api → Settings → Variables and Secrets**. This second binding is still pending. Never paste the key into ChatGPT, GitHub, browser code, or the admin page.
 
 The analytics Worker uses the configured secret to read private aggregates and accept owner-only, server-timed heartbeats. The media Worker creates playback sessions using the same secret only after issuing an authorized signed token. The viewer player sends heartbeats when a session ID is returned. Analytics remains inactive until the second secret binding is added to the media Worker and a real licensed video is played.
+
+
+## TMDB metadata integration
+
+The 2.0 admin draft form can search TMDB through the existing server-side proxy and import a selected movie or TV record's title, year, overview, original language, TMDB ID, poster path, backdrop path and TMDB vote average. The viewer catalogue uses the imported poster path for artwork. TMDB credentials remain in the Cloudflare Worker secret binding; they are never sent to browser code.
+
+The proxy source is `tmdb-worker.js`. Deploy this source to the existing `novex-tmdb-proxy` Worker while retaining its existing `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` secret binding. Its CORS allow-list covers the GitHub Pages origin, the Novex Pages origin and Pages preview subdomains. The browser calls `https://novex-tmdb-proxy.novextech77.workers.dev`.
+
+**Important:** TMDB data is metadata and artwork only; it is not a source of movie files or streaming permission. Selecting a TMDB result creates only a draft record. A title must still have reviewed, verified Zambia streaming rights and a ready Cloudflare Stream asset before the existing playback authorization route will issue a signed playback token. A free/limited-time offer must never bypass those checks.
