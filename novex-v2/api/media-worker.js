@@ -305,7 +305,20 @@ async function createPlaybackToken(request, env, auth) {
       return json({ error: "Episode does not belong to this title." }, 400);
     }
   }
-  if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) {
+  const offerNow = new Date().toISOString();
+  const offerQuery = new URLSearchParams({
+    select: "id,label,starts_at,ends_at",
+    title_id: "eq." + title.id,
+    enabled: "eq.true",
+    starts_at: "lte." + offerNow,
+    ends_at: "gt." + offerNow,
+    limit: "1"
+  });
+  const offerRes = await sb(env, "/rest/v1/limited_time_free_offers?" + offerQuery.toString(), {}, auth.token);
+  if (!offerRes.ok) return json({ error: "Unable to verify limited-time offer status." }, 502);
+  const activeOffer = (await offerRes.json())[0] || null;
+  const isLimitedTimeFree = Boolean(activeOffer);
+  if (title.is_premium && !isLimitedTimeFree && !await hasPremiumAccess(env, auth.user.id, auth.token)) {
     return json({ error: "This is a Premium title. An active Novex Premium entitlement is required." }, 402);
   }
   const assetQuery = new URLSearchParams({
@@ -384,6 +397,8 @@ async function createPlaybackToken(request, env, auth) {
   return json({
     title: title.title,
     content_type: title.content_type,
+    is_limited_time_free: isLimitedTimeFree,
+    limited_time_free_ends_at: activeOffer?.ends_at || null,
     runtime_seconds: Number(asset.duration_seconds || title.runtime_seconds || 0),
     playback: {
       hls: video.playback.hls.replace(asset.provider_video_id, signedToken),
