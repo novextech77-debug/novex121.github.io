@@ -82,6 +82,26 @@ async function requireContentTeam(request, env) {
   }
   return { auth };
 }
+async function activeDistributionPermission(env, titleId, countryCode, requireDownload = false) {
+  const query = new URLSearchParams({
+    select: "territory_codes,starts_at,ends_at,streaming_allowed,download_allowed",
+    title_id: "eq." + titleId,
+    status: "eq.verified"
+  });
+  const response = await serviceSb(env, "/rest/v1/content_licenses?" + query.toString());
+  if (!response?.ok) return { ok: false, allowed: false };
+  const rows = await response.json();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
+  const country = String(countryCode || "").toUpperCase();
+  const allowed = rows.some(row => {
+    if (!row.streaming_allowed || (requireDownload && !row.download_allowed)) return false;
+    if (row.starts_at && row.starts_at > today) return false;
+    if (row.ends_at && row.ends_at < today) return false;
+    const territories = Array.isArray(row.territory_codes) ? row.territory_codes.map(x => String(x).toUpperCase()) : [];
+    return territories.includes("WORLD") || (country && territories.includes(country));
+  });
+  return { ok: true, allowed };
+}
 async function hasCreatorDistributionDeclaration(env, titleId, token) {
   const q = new URLSearchParams({
     select: "id,status,streaming_allowed,territory_codes,starts_at,ends_at",
@@ -295,6 +315,9 @@ async function createPlaybackToken(request, env, auth) {
   if (await rightsRes.json() !== true) {
     return json({ error: "This title does not currently have an active distribution declaration." }, 403);
   }
+  const distribution = await activeDistributionPermission(env, title.id, request.cf?.country, false);
+  if (!distribution.ok) return json({ error: "Unable to verify the title's distribution territory." }, 502);
+  if (!distribution.allowed) return json({ error: "This title is not currently licensed for streaming in your region." }, 403);
   const episodic = ["series", "anime"].includes(title.content_type);
   if (episodic && !body.episode_id) return json({ error: "Choose an episode to watch." }, 400);
   if (!episodic && body.episode_id) return json({ error: "This title does not use episodes." }, 400);
@@ -419,11 +442,9 @@ async function prepareMovieDownload(request, env, auth) {
   const title = (await titleRes.json())[0];
   if (!title) return json({ error: "This title is not available." }, 404);
   if (title.content_type !== "movie") return json({ error: "Offline downloads are currently available for movies only." }, 403);
-  const rightsRes = await sb(env, "/rest/v1/content_licenses?select=territory_codes,starts_at,ends_at&title_id=eq." + title.id + "&status=eq.verified&streaming_allowed=eq.true&download_allowed=eq.true", {}, auth.token);
-  if (!rightsRes.ok) return json({ error: "Unable to verify movie download rights." }, 502);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
-  const licensed = (await rightsRes.json()).some(row => (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
-  if (!licensed) return json({ error: "Downloads are not enabled for this movie. The creator or rights holder has not granted download permission." }, 403);
+  const downloadRights = await activeDistributionPermission(env, title.id, request.cf?.country, true);
+  if (!downloadRights.ok) return json({ error: "Unable to verify movie download rights." }, 502);
+  if (!downloadRights.allowed) return json({ error: "Downloads are not enabled for this movie or are not licensed in your region." }, 403);
   if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) return json({ error: "A Premium entitlement is required to download this movie." }, 402);
   const assetQuery = new URLSearchParams({ select: "id,provider,provider_video_id,duration_seconds", title_id: "eq." + title.id, episode_id: "is.null", asset_kind: "eq.main", processing_status: "eq.ready", is_primary: "eq.true", limit: "1" });
   const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
