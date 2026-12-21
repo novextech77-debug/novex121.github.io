@@ -82,7 +82,7 @@ async function verifiedZambiaRights(env, titleId, token) {
   const response = await sb(env, "/rest/v1/content_licenses?" + q.toString(), {}, token);
   if (!response.ok) return false;
   const rows = await response.json();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
   return rows.some(row =>
     Array.isArray(row.territory_codes) &&
     row.territory_codes.includes("ZM") &&
