@@ -16,3 +16,6 @@
 .tmdb-artwork-preview{display:grid;grid-template-columns:minmax(90px,150px) 1fr;gap:12px;margin-top:14px}.tmdb-artwork-preview:empty{display:none}.tmdb-artwork-preview figure{margin:0;min-width:0}.tmdb-artwork-preview img{display:block;width:100%;max-height:190px;object-fit:contain;object-position:left center;border-radius:6px;background:#09090d}.tmdb-artwork-preview figcaption{font-size:9px;color:#999;margin-top:5px}.tmdb-attribution{line-height:1.5;margin:12px 0 0}.tmdb-result:disabled{opacity:.5;cursor:wait}
 
 .episode-form{margin-top:16px}.episode-list{margin-top:16px}.episode-list table{width:100%}#uploadEpisodeWrap[hidden]{display:none}
+
+/* Season and episode management */
+.episode-list{overflow-x:auto}.episode-section{margin:16px 0}.episode-section h4{font-size:12px;color:#eee;margin:0 0 10px}.episode-list table{min-width:720px}.episode-list .danger:disabled{opacity:.35;cursor:not-allowed}.episode-list .pill{white-space:nowrap}.episode-list td:last-child{white-space:nowrap}
