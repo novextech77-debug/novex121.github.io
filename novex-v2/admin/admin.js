@@ -191,7 +191,15 @@ $("addSeason").addEventListener("click",async()=>{
   const result=await db.from("seasons").insert({title_id:titleId,season_number:number,name:name||null,description:description||null,release_year:year}).select("id").single();
   if(result.error)throw result.error;
   $("seasonNumber").value="";$("seasonName").value="";if($("seasonDescription"))$("seasonDescription").value="";if($("seasonYear"))$("seasonYear").value="";await renderEpisodeManager();if($("seasonSelect"))$("seasonSelect").value=result.data.id;await renderEpisodeManager();toast("Season added and selected. You can now add its episodes.");
- }catch(error){toast(error.message?.includes("seasons_title_id_season_number_key")?"That season number already exists for this title.": "Season could not be added: "+error.message)}
+ }catch(error){
+  if(error.code==="42501"||/row-level security/i.test(error.message||"")){
+   const profile=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();
+   const membership=await db.from("novex_team_members").select("role,is_active").eq("user_id",user.id);
+   const profileRole=profile.data?.role||"unavailable";
+   const activeRoles=(membership.data||[]).filter(x=>x.is_active).map(x=>x.role).join(", ")||"none";
+   toast("Season permission diagnostic — profile: "+profileRole+"; active team roles: "+activeRoles+". Sign out and back in, then retry. If it still fails, send me this exact message.");
+  }else toast(error.message?.includes("seasons_title_id_season_number_key")?"That season number already exists for this title.": "Season could not be added: "+error.message);
+ }
  finally{button.disabled=false}
 });
 $("addEpisode").addEventListener("click",async()=>{
