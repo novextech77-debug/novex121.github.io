@@ -5,6 +5,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://localhost:3000"
 ]);
+function originAllowed(origin) { return ALLOWED_ORIGINS.has(origin) || /^https:\/\/[a-z0-9-]+\.novex-stream-2\.pages\.dev$/.test(origin); }
 const MAX_UPLOAD_BYTES = 1 * 1024 * 1024 * 1024;
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
@@ -24,7 +25,7 @@ function corsHeaders(origin) {
   };
 }
 function cors(response, origin) {
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return response;
+  if (!origin || !originAllowed(origin)) return response;
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(corsHeaders(origin))) headers.set(key, value);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
