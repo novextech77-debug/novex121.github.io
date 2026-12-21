@@ -106,7 +106,18 @@ export default {
     const query=new URLSearchParams({select:"id,title,description,genre,content_type,slug,release_year,runtime_seconds,maturity_rating,original_language,is_premium,is_featured,poster_object_key,backdrop_object_key,tmdb_id,tmdb_media_type,tmdb_poster_path,tmdb_backdrop_path,tmdb_vote_average,published_at",status:"eq.published",order:"published_at.desc"});
     const response=await supabaseRequest(env,"/rest/v1/titles?"+query.toString());
     if(!response.ok) return corsResponse(json({error:"Catalog temporarily unavailable"},502),corsOrigin);
-    return corsResponse(new Response(response.body,{status:200,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"public, max-age=60, s-maxage=180"}}),corsOrigin);
+    const titles=await response.json();
+    const now=new Date().toISOString();
+    const ids=titles.map(t=>t.id);
+    let activeOffers=[];
+    if(ids.length){
+     const offerQuery=new URLSearchParams({select:"title_id,label,starts_at,ends_at",enabled:"eq.true",starts_at:"lte."+now,ends_at:"gt."+now,title_id:"in.("+ids.join(",")+")"});
+     const offerResponse=await supabaseRequest(env,"/rest/v1/limited_time_free_offers?"+offerQuery.toString());
+     if(offerResponse.ok) activeOffers=await offerResponse.json();
+    }
+    const offerMap=new Map(activeOffers.map(o=>[o.title_id,o]));
+    const catalog=titles.map(t=>{const offer=offerMap.get(t.id);return {...t,is_limited_time_free:Boolean(offer),limited_time_free_label:offer?.label||null,limited_time_free_ends_at:offer?.ends_at||null}});
+    return corsResponse(json(catalog,200,{"Cache-Control":"public, max-age=30, s-maxage=30"}),corsOrigin);
    }
    const protectedRoutes=new Set(["/v1/me","/v1/watchlist","/v1/favorites","/v1/progress"]);
    if(protectedRoutes.has(url.pathname)) {
