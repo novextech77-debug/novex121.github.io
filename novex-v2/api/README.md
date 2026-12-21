@@ -72,7 +72,7 @@ The analytics Worker uses the configured secret to read private aggregates and a
 
 ## TMDB metadata integration
 
-The 2.0 admin draft form can search TMDB through the existing server-side proxy and import a selected movie or TV record's title, year, overview, original language, TMDB ID, poster path, backdrop path and TMDB vote average. The viewer catalogue uses the imported poster path for artwork. TMDB credentials remain in the Cloudflare Worker secret binding; they are never sent to browser code.
+The 2.0 admin draft form can search TMDB through the existing server-side proxy and import a selected movie or TV record's title, year, overview, original language, TMDB ID, poster path, backdrop path and TMDB vote average. Season management supports TMDB season 0 (specials), season and episode editing, per-episode main-video readiness, and safe deletion guards for records with linked assets. The viewer catalogue uses the imported poster path for artwork. TMDB credentials remain in the Cloudflare Worker secret binding; they are never sent to browser code.
 
 The proxy source is `tmdb-worker.js`. Deploy this source to the existing `novex-tmdb-proxy` Worker while retaining its existing `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` secret binding. Its CORS allow-list covers the GitHub Pages origin, the Novex Pages origin and Pages preview subdomains. The browser calls `https://novex-tmdb-proxy.novextech77.workers.dev`.
 
