@@ -18,7 +18,7 @@ The media API is a separate Cloudflare Worker so video ingestion can be deployed
 5. The Worker validates the upload job and file length, then provisions a one-time TUS endpoint with Cloudflare Stream. The browser uploads directly to Stream; the Stream API token never reaches the browser.
 6. Studio can call `GET /v1/admin/uploads/{jobId}` to refresh processing state. The Worker updates the asset and upload-job records when Stream reports ready or error.
 
-Current limits: 10 GB per file and a maximum video duration reservation of 10,800 seconds (3 hours). TUS is used for resumable uploads, including files over 200 MB.
+Current limits: 1 GB per video file (movie, series episode, or anime episode) and a maximum video duration reservation of 10,800 seconds (3 hours). The 1 GB limit is enforced in both the Studio interface and the media Worker before Cloudflare Stream provisions a TUS upload. TUS is used for resumable uploads, including files over 200 MB.
 
 ## Stream credential status
 
