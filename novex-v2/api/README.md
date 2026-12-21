@@ -56,7 +56,7 @@ Supabase RLS remains the database authorization layer. The media Worker checks t
 
 ## Private playback analytics Worker
 
-A separate Worker source now exists at `analytics-worker.js`. It is intended to deploy as:
+A separate Worker is deployed from `analytics-worker.js` as:
 
 - Worker name: `novex-stream-analytics-api`
 - URL: `https://novex-stream-analytics-api.novextech77.workers.dev`
@@ -75,4 +75,4 @@ The database table `public.playback_sessions` is RLS-enabled and has no grants f
 3. Check `/health`; it should report `configured: true`.
 4. The admin dashboard's Viewer analytics page is configured to call this Worker.
 
-The analytics pipeline is not end-to-end active until the Worker is deployed, the secret is set, and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
+The Worker deployment is complete. The analytics pipeline is not end-to-end active until `SUPABASE_SERVICE_ROLE_KEY` is added as a Worker secret and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
