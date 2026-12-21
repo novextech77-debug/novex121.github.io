@@ -69,3 +69,12 @@ explicitly supplies an email redirect option.
 
 Do not test signup with a real password until the auth page is deployed to the
 allowed URL and the email confirmation template/redirect has been checked.
+
+
+## Novex Studio admin dashboard
+
+The separate admin workspace is at `novex-v2/admin/` on this development branch. Sign-in can be opened at `novex-v2/auth/?next=admin`; after authentication the user is redirected to the admin workspace. The dashboard checks the signed-in user's protected `profiles.role` and active `novex_team_members` record before showing data.
+
+The current admin workspace reads the protected title and content-rights tables, creates draft title records with pending rights records, and provides a deliberate rights-review action. A verified rights record is required before the title is published. These controls are also enforced by Supabase RLS policies; the browser UI is not the security boundary.
+
+Video upload, Cloudflare Stream processing, R2 poster delivery, team invitations, audit-log views, and subscription administration are not implemented yet. No Cloudflare secrets are included in the browser code.
