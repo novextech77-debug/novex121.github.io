@@ -431,6 +431,72 @@ async function createPlaybackToken(request, env, auth) {
   });
 }
 
+
+const MAX_ARTWORK_BYTES = 8 * 1024 * 1024;
+function validImageSignature(bytes, type) {
+  if (type === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (type === "image/png") return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  if (type === "image/webp") return String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
+  if (type === "image/avif") return String.fromCharCode(...bytes.slice(4,12)).includes("ftypavif") || String.fromCharCode(...bytes.slice(4,12)).includes("ftypavis");
+  return false;
+}
+async function uploadTitleArtwork(request, env, auth) {
+  if (!env.NOVEX_ASSETS) return json({ error: "Artwork storage is not configured." }, 503);
+  let form;
+  try { form = await request.formData(); } catch { return json({ error: "A multipart image upload is required." }, 400); }
+  const titleId = String(form.get("title_id") || "");
+  const kind = String(form.get("kind") || "");
+  const file = form.get("file");
+  if (!isUuid(titleId) || !["poster", "backdrop"].includes(kind) || !file || typeof file.arrayBuffer !== "function") {
+    return json({ error: "Choose a title, artwork type and image file." }, 400);
+  }
+  if (file.size < 1 || file.size > MAX_ARTWORK_BYTES) return json({ error: "Artwork must be between 1 byte and 8 MB." }, 413);
+  const contentType = String(file.type || "").toLowerCase();
+  if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(contentType)) {
+    return json({ error: "Use a JPG, PNG, WebP or AVIF image. SVG files are not accepted." }, 415);
+  }
+  const signature = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (!validImageSignature(signature, contentType)) return json({ error: "The selected file does not match its image format." }, 415);
+  const titleCheck = await sb(env, "/rest/v1/titles?select=id&id=eq." + titleId, {}, auth.token);
+  if (!titleCheck.ok || !(await titleCheck.json()).length) return json({ error: "Title not found or not editable by this account." }, 404);
+  const ext = ({ "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/avif":"avif" })[contentType];
+  const key = "artwork/" + titleId + "/" + kind + "-" + crypto.randomUUID() + "." + ext;
+  try {
+    await env.NOVEX_ASSETS.put(key, file.stream(), { httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { title_id: titleId, artwork_kind: kind } });
+  } catch (error) {
+    console.error(JSON.stringify({ event: "artwork_r2_upload_failed", title_id: titleId, error: error instanceof Error ? error.message : "unknown" }));
+    return json({ error: "Artwork could not be stored. Please retry." }, 502);
+  }
+  const column = kind === "poster" ? "poster_object_key" : "backdrop_object_key";
+  const saved = await sb(env, "/rest/v1/titles?id=eq." + titleId, {
+    method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ [column]: key })
+  }, auth.token);
+  if (!saved.ok || !(await saved.json().catch(() => [])).length) {
+    await env.NOVEX_ASSETS.delete(key).catch(() => {});
+    return json({ error: "Artwork was uploaded but could not be attached to the title. Please retry." }, 502);
+  }
+  return json({ uploaded: true, title_id: titleId, kind, object_key: key, url: new URL("/v1/artwork/" + titleId + "/" + kind, request.url).toString() }, 201);
+}
+async function serveTitleArtwork(env, titleId, kind) {
+  if (!env.NOVEX_ASSETS || !isUuid(titleId) || !["poster", "backdrop"].includes(kind)) return new Response("Not found", { status: 404 });
+  const column = kind === "poster" ? "poster_object_key" : "backdrop_object_key";
+  const query = new URLSearchParams({ select: "id,status," + column, id: "eq." + titleId, status: "eq.published" });
+  const response = await serviceSb(env, "/rest/v1/titles?" + query.toString());
+  if (!response?.ok) return new Response("Not found", { status: 404 });
+  const rows = await response.json();
+  const key = rows?.[0]?.[column];
+  if (!key || !key.startsWith("artwork/" + titleId + "/")) return new Response("Not found", { status: 404 });
+  const object = await env.NOVEX_ASSETS.get(key);
+  if (!object) return new Response("Not found", { status: 404 });
+  const headers = new Headers({
+    "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+    "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Length": String(object.size || 0)
+  });
+  if (object.httpEtag) headers.set("ETag", object.httpEtag);
+  return new Response(object.body, { status: 200, headers });
+}
 async function prepareMovieDownload(request, env, auth) {
   if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Download service is not configured." }, 503);
   const parsed = await readJson(request);
@@ -679,6 +745,15 @@ export default {
           stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID),
           analytics_configured: Boolean(env.SUPABASE_SECRET_KEY)
         }), origin);
+      }
+      const artworkMatch = url.pathname.match(/^\/v1\/artwork\/([0-9a-f-]{36})\/(poster|backdrop)$/i);
+      if (artworkMatch && request.method === "GET") {
+        return cors(await serveTitleArtwork(env, artworkMatch[1], artworkMatch[2].toLowerCase()), origin);
+      }
+      if (url.pathname === "/v1/admin/artwork" && request.method === "POST") {
+        const access = await requireContentTeam(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await uploadTitleArtwork(request, env, access.auth), origin);
       }
       if (url.pathname === "/v1/downloads/prepare" && request.method === "POST") {
         const auth = await session(request, env);
