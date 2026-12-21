@@ -199,7 +199,7 @@ $("addEpisode").addEventListener("click",async()=>{
   const row={season_id:seasonId,episode_number:number,title:name,description:description||null,runtime_seconds:runtime===null?null:Math.round(runtime*60)};
   const result=await db.from("episodes").insert(row).select("id").single();if(result.error)throw result.error;
   $("episodeNumber").value="";$("episodeName").value="";$("episodeDescription").value="";$("episodeRuntime").value="";
-  const uploadTitle=$("uploadTitle");if(uploadTitle&&uploadTitle.querySelector("option[value=\x27"+titleId+"\x27]")){uploadTitle.value=titleId;await populateUploadEpisodes();if($("uploadEpisode"))$("uploadEpisode").value=result.data.id;}
+  const uploadTitle=$("uploadTitle");if(uploadTitle&&Array.from(uploadTitle.options).some(option=>option.value===titleId)){uploadTitle.value=titleId;await populateUploadEpisodes();if($("uploadEpisode"))$("uploadEpisode").value=result.data.id;}
   toast("Episode added and selected in the upload panel. Choose its video file above.");await renderEpisodeManager();
  }catch(error){toast(error.message?.includes("episodes_season_id_episode_number_key")?"That episode number already exists in this season.":"Episode could not be added: "+error.message)}
  finally{button.disabled=false}
