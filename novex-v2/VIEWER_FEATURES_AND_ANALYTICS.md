@@ -44,7 +44,9 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - A signed-in viewer can create one 1–5 rating per title and update/delete only their own rating.
 - Public read access is limited to rating rows; no anonymous write access.
 - `public.title_rating_summary` aggregates average rating and rating count for display.
-- Viewer rating controls and admin high/low rating queues are not yet wired into the website.
+- Viewer dashboard now shows a 1–5 star rating control on movie cards, saves one rating per signed-in viewer, and displays the average/count summary.
+- Admin dashboard now has separate highest- and lowest-rated movie queues with a configurable minimum rating-count threshold.
+- Low-rated titles are presented for human review; reversible unpublishing is not yet wired into the queue.
 - Movie download pipeline is not yet implemented.
 - Private playback analytics are not yet implemented. The next analytics implementation must be server-validated and must not expose counts through public catalogue APIs.
 
