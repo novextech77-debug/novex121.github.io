@@ -241,6 +241,126 @@ async function provisionTus(request, env, auth, jobId) {
     }
   });
 }
+async function hasPremiumAccess(env, userId, token) {
+  const [subscriptionsRes, entitlementsRes] = await Promise.all([
+    sb(env, "/rest/v1/subscriptions?select=plan_name,status,starts_at,expires_at&user_id=eq." + userId + "&status=eq.active", {}, token),
+    sb(env, "/rest/v1/user_entitlements?select=entitlement_code,starts_at,expires_at&user_id=eq." + userId, {}, token)
+  ]);
+  if (!subscriptionsRes.ok || !entitlementsRes.ok) return false;
+  const now = Date.now();
+  const activeWindow = row => (!row.starts_at || Date.parse(row.starts_at) <= now) &&
+    (!row.expires_at || Date.parse(row.expires_at) > now);
+  const subscription = (await subscriptionsRes.json()).some(row =>
+    activeWindow(row) && /premium|ultimate|all.?access/i.test(String(row.plan_name || ""))
+  );
+  const entitlement = (await entitlementsRes.json()).some(row =>
+    activeWindow(row) && ["premium", "premium_access", "novex_premium", "streaming_premium", "all_access"].includes(
+      String(row.entitlement_code || "").toLowerCase()
+    )
+  );
+  return subscription || entitlement;
+}
+async function createPlaybackToken(request, env, auth) {
+  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) {
+    return json({ error: "Playback service is not configured." }, 503);
+  }
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const body = parsed.body || {};
+  if (!isUuid(body.title_id) || (body.episode_id != null && !isUuid(body.episode_id))) {
+    return json({ error: "A valid title_id and optional episode_id are required." }, 400);
+  }
+  const titleRes = await sb(env, "/rest/v1/titles?select=id,title,content_type,status,is_premium,runtime_seconds&id=eq." +
+    body.title_id + "&status=eq.published", {}, auth.token);
+  if (!titleRes.ok) return json({ error: "Unable to validate title access." }, 502);
+  const title = (await titleRes.json())[0];
+  if (!title) return json({ error: "This title is not available." }, 404);
+  const rightsRes = await sb(env, "/rest/v1/rpc/novex_viewer_can_stream_title", {
+    method: "POST",
+    body: JSON.stringify({ p_title_id: title.id })
+  }, auth.token);
+  if (!rightsRes.ok) return json({ error: "Unable to verify territorial streaming rights." }, 502);
+  if (await rightsRes.json() !== true) {
+    return json({ error: "Streaming is not currently licensed for your territory." }, 403);
+  }
+  const episodic = ["series", "anime"].includes(title.content_type);
+  if (episodic && !body.episode_id) return json({ error: "Choose an episode to watch." }, 400);
+  if (!episodic && body.episode_id) return json({ error: "This title does not use episodes." }, 400);
+  if (body.episode_id) {
+    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id&id=eq." + body.episode_id, {}, auth.token);
+    if (!episodeRes.ok) return json({ error: "Unable to validate episode." }, 502);
+    const episode = (await episodeRes.json())[0];
+    if (!episode) return json({ error: "Episode not found." }, 404);
+    const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id&id=eq." + episode.season_id, {}, auth.token);
+    if (!seasonRes.ok || (await seasonRes.json())[0]?.title_id !== title.id) {
+      return json({ error: "Episode does not belong to this title." }, 400);
+    }
+  }
+  if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) {
+    return json({ error: "This is a Premium title. An active Novex Premium entitlement is required." }, 402);
+  }
+  const assetQuery = new URLSearchParams({
+    select: "id,provider,provider_video_id,duration_seconds",
+    title_id: "eq." + title.id,
+    episode_id: body.episode_id ? "eq." + body.episode_id : "is.null",
+    asset_kind: "eq.main",
+    processing_status: "eq.ready",
+    is_primary: "eq.true",
+    limit: "1"
+  });
+  const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
+  if (!assetRes.ok) return json({ error: "Unable to load the ready video asset." }, 502);
+  const asset = (await assetRes.json())[0];
+  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) {
+    return json({ error: "This title does not have a ready video yet." }, 409);
+  }
+  const apiBase = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
+  const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
+  const detailRes = await fetch(apiBase, { headers });
+  if (!detailRes.ok) {
+    console.error(JSON.stringify({ event: "stream_video_details_failed", status: detailRes.status }));
+    return json({ error: "Could not verify video processing status." }, 502);
+  }
+  const detailPayload = await detailRes.json();
+  const video = detailPayload?.result;
+  if (!detailPayload?.success || !video?.playback?.hls) return json({ error: "Cloudflare Stream did not return playback details." }, 502);
+  if (video.requireSignedURLs !== true) {
+    return json({ error: "This video is not protected by signed playback URLs. Ask an administrator to secure the asset." }, 409);
+  }
+  if (video.readyToStream !== true || video.status?.state !== "ready" || Number(video.status?.pctComplete || 0) < 100) {
+    return json({ error: "Video processing is not complete yet. Please try again shortly." }, 409);
+  }
+  const expiresAt = Math.floor(Date.now() / 1000) + 4 * 60 * 60;
+  const tokenRes = await fetch(apiBase + "/token", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      exp: expiresAt,
+      accessRules: [
+        { type: "ip.geoip.country", action: "allow", country: ["ZM"] },
+        { type: "any", action: "block" }
+      ]
+    })
+  });
+  if (!tokenRes.ok) {
+    console.error(JSON.stringify({ event: "stream_signed_token_failed", status: tokenRes.status }));
+    return json({ error: "Could not create a secure playback session." }, 502);
+  }
+  const tokenPayload = await tokenRes.json();
+  const signedToken = tokenPayload?.result?.token;
+  if (!tokenPayload?.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed playback token." }, 502);
+  return json({
+    title: title.title,
+    content_type: title.content_type,
+    runtime_seconds: Number(asset.duration_seconds || title.runtime_seconds || 0),
+    playback: {
+      hls: video.playback.hls.replace(asset.provider_video_id, signedToken),
+      dash: video.playback.dash ? video.playback.dash.replace(asset.provider_video_id, signedToken) : null
+    },
+    expires_at: new Date(expiresAt * 1000).toISOString()
+  });
+}
 async function uploadStatus(env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
@@ -294,6 +414,11 @@ export default {
           status: "ok",
           stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID)
         }), origin);
+      }
+      if (url.pathname === "/v1/playback/token" && request.method === "POST") {
+        const auth = await session(request, env);
+        if (!auth) return cors(json({ error: "Authentication required" }, 401), origin);
+        return cors(await createPlaybackToken(request, env, auth), origin);
       }
       if (url.pathname === "/v1/admin/uploads" && request.method === "POST") {
         const access = await requireContentTeam(request, env);
