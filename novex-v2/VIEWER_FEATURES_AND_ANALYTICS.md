@@ -48,7 +48,10 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - Admin dashboard now has separate highest- and lowest-rated movie queues with a configurable minimum rating-count threshold.
 - Low-rated titles are presented for human review; reversible unpublishing is not yet wired into the queue.
 - Movie download pipeline is not yet implemented.
-- Private playback analytics are not yet implemented. The next analytics implementation must be server-validated and must not expose counts through public catalogue APIs.
+- Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
+- Added `novex-v2/api/analytics-worker.js` with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint.
+- Added an admin Viewer analytics page for 24-hour, 7-day, 30-day and all-time windows, including title/episode breakdowns.
+- Analytics Worker deployment, its server-only Supabase service-role secret, and player heartbeat integration are still pending; counts are not yet live or production-authoritative.
 
 ## Acceptance criteria
 
