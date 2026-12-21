@@ -46,7 +46,7 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - `public.title_rating_summary` aggregates average rating and rating count for display.
 - Viewer dashboard now shows a 1–5 star rating control on movie cards, saves one rating per signed-in viewer, and displays the average/count summary.
 - Admin dashboard now has separate highest- and lowest-rated movie queues with a configurable minimum rating-count threshold.
-- Low-rated titles are presented for human review; reversible unpublishing is not yet wired into the queue.
+- Low-rated titles are presented for human review. The Admin content library now has a deliberate, reversible Unpublish action for published titles; it moves a title back to draft while preserving media, rights records, ratings and viewer history.
 - Movie download pipeline is not yet implemented.
 - Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
 - Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with owner-only server-timed heartbeats and a role-checked aggregate analytics endpoint. Playback sessions are created server-side by the media Worker after authorization. Its `SUPABASE_SECRET_KEY` secret is configured.
@@ -66,3 +66,12 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 6. Admin/authorized content managers can see private play counts for movies, series, anime, and episode breakdowns.
 7. A normal viewer cannot access analytics routes, views, or raw event records.
 8. Only movies with appropriate rights and entitlements can be downloaded; no public permanent media URL is exposed.
+
+
+## Premium rollout status
+
+- Premium payments and checkout are paused until Novex approves a secure payment gateway suitable for Zambia and future markets.
+- The Admin Dashboard no longer exposes Premium access selection or Limited-Time Free promotion scheduling.
+- New titles are always created with `is_premium=false` while Premium is paused.
+- Existing server-side entitlement checks remain fail-closed for any legacy title that is already marked Premium. Do not remove or bypass those checks as a shortcut; review any legacy Premium-marked content before reopening the feature.
+- No payment gateway, checkout, recurring billing, or paid entitlement activation should be introduced until a separate security and provider review is completed.
