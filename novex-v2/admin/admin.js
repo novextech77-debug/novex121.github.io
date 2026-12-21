@@ -29,9 +29,9 @@ async function renderEpisodeManager(){
   await populateUploadEpisodes();return;
  }
  const selectedSeason=seasonRows.find(x=>x.id===seasonId);
- const episodesResult=await db.from("episodes").select("id,season_id,episode_number,title,description,runtime_seconds,release_date").eq("season_id",seasonId).order("episode_number");
- if(episodesResult.error){$("episodeList").textContent="Could not load episodes: "+episodesResult.error.message;return}
- const episodes=episodesResult.data||[],episodeIds=episodes.map(x=>x.id);
+ const episodeResult=seasonRows.length?await db.from("episodes").select("id,season_id,episode_number,title,description,runtime_seconds,release_date").in("season_id",seasonRows.map(x=>x.id)): {data:[],error:null};
+ if(episodeResult.error){$("episodeList").textContent="Could not load episodes: "+episodeResult.error.message;return}
+ const allEpisodes=episodeResult.data||[],episodes=allEpisodes.filter(x=>x.season_id===seasonId),episodeIds=episodes.map(x=>x.id);
  let assets=[];
  if(episodeIds.length){
   const assetResult=await db.from("video_assets").select("id,episode_id,asset_kind,processing_status,is_primary").in("episode_id",episodeIds);
@@ -39,8 +39,8 @@ async function renderEpisodeManager(){
   assets=assetResult.data||[];
  }
  const seasonTable="<div class='episode-section'><h4>Seasons</h4><table><thead><tr><th>SEASON</th><th>EPISODES</th><th>YEAR</th><th>ACTIONS</th></tr></thead><tbody>"+seasonRows.map(x=>{
-  const count=episodes.length&&x.id===seasonId?episodes.length:null;
-  return "<tr><td><b>"+(x.season_number===0?"Specials (S00)":"Season "+x.season_number)+"</b><div class='muted'>"+esc(x.name||"")+"</div></td><td>"+(count===null?"—":count)+"</td><td>"+esc(x.release_year||"—")+"</td><td><button class='outline season-edit' data-id='"+esc(x.id)+"' type='button'>Edit</button> <button class='outline danger season-delete' data-id='"+esc(x.id)+"' type='button'>Delete</button></td></tr>";
+  const count=allEpisodes.filter(ep=>ep.season_id===x.id).length;
+  return "<tr><td><b>"+(x.season_number===0?"Specials (S00)":"Season "+x.season_number)+"</b><div class='muted'>"+esc(x.name||"")+"</div></td><td>"+count+"</td><td>"+esc(x.release_year||"—")+"</td><td><button class='outline season-edit' data-id='"+esc(x.id)+"' type='button'>Edit</button> <button class='outline danger season-delete' data-id='"+esc(x.id)+"' type='button'>Delete</button></td></tr>";
  }).join("")+"</tbody></table></div>";
  const episodeTable=episodes.length?"<div class='episode-section'><h4>"+(selectedSeason?.season_number===0?"Specials":"Season "+selectedSeason?.season_number)+" episodes</h4><table><thead><tr><th>EPISODE</th><th>TITLE</th><th>RUNTIME</th><th>MAIN VIDEO</th><th>ACTIONS</th></tr></thead><tbody>"+episodes.map(ep=>{
   const epAssets=assets.filter(a=>a.episode_id===ep.id),main=epAssets.filter(a=>a.asset_kind==="main"&&a.is_primary);
