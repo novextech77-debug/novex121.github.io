@@ -7,6 +7,7 @@ function clearVideo(){
  video.load();
 }
 async function requestPlayback(item,episodeId=null){
+ if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null}activeAnalyticsSession=null;analyticsAccessToken=null;
  clearVideo();
  $("watchStatus").textContent="Checking your access and preparing a secure stream…";
  const{data,error}=await supabase.auth.getSession();
