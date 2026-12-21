@@ -5,7 +5,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://localhost:3000"
 ]);
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 1 * 1024 * 1024 * 1024;
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
@@ -208,7 +208,7 @@ async function provisionTus(request, env, auth, jobId) {
   }
   const length = Number(request.headers.get("Upload-Length") || 0);
   if (!Number.isSafeInteger(length) || length < 1 || length > MAX_UPLOAD_BYTES) {
-    return json({ error: "Upload size must be between 1 byte and 10 GB." }, 413);
+    return json({ error: "Upload size must be between 1 byte and 1 GB." }, 413);
   }
   if (request.headers.get("Tus-Resumable") !== "1.0.0") return json({ error: "Tus-Resumable 1.0.0 is required" }, 412);
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,requested_by&id=eq." +
