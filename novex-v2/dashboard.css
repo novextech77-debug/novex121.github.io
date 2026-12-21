@@ -7,3 +7,4 @@
 .limited-free-badge{display:inline-flex;align-self:flex-start;margin:8px 0;padding:5px 9px;border-radius:5px;background:#a82737;color:#fff;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase}
 
 .download-now{margin-top:7px;width:100%;border:1px solid #4b664f;background:#17251b;color:#d9f1dd;border-radius:6px;padding:8px 10px;font-size:10px;font-weight:700}.download-now:hover{background:#244b2c}.download-now:disabled{opacity:.55;cursor:wait}.download-card .poster{background:linear-gradient(145deg,#183522,#111a14);color:#9bc9a5}
+\n.saved-actions{display:flex;gap:6px;margin:8px 0}.save-toggle{flex:1;min-width:0;padding:8px 6px;font-size:11px}.save-toggle:disabled{opacity:.5;cursor:wait}\n
