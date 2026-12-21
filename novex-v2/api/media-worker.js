@@ -225,7 +225,7 @@ async function provisionTus(request, env, auth, jobId) {
     await updateRow(env, "novex_upload_jobs", job.id, { status: "failed", error_message: "Stream upload URL creation failed (" + streamResponse.status + ")" }, auth.token);
     await updateRow(env, "video_assets", asset.id, { processing_status: "error" }, auth.token);
     console.error(JSON.stringify({ event: "stream_upload_provision_failed", status: streamResponse.status, detail }));
-    return json({ error: "Cloudflare Stream could not create an upload URL. Check the Stream API token permissions and account limits." }, 502);
+    return json({ error: "Cloudflare Stream could not create an upload URL.", stream_status: streamResponse.status, stream_detail: detail }, 502);
   }
   const location = streamResponse.headers.get("Location");
   const mediaId = streamResponse.headers.get("stream-media-id");
