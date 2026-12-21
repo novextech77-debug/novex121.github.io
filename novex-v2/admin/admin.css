@@ -4,3 +4,6 @@
 .threshold{display:flex;align-items:center;gap:8px;color:#aaa;font-size:10px}.threshold input{width:75px;background:#0b0b10;border:1px solid #383840;border-radius:6px;color:#fff;padding:8px}
 
 .analytics-tools{display:flex;gap:8px;align-items:center}.analytics-tools select{background:#0b0b10;border:1px solid #383840;border-radius:6px;color:#fff;padding:9px;font-size:10px}.analytics-stats{margin-top:12px}@media(max-width:600px){.analytics-tools{width:100%;justify-content:flex-end}.heading:has(.analytics-tools){align-items:flex-start;flex-wrap:wrap}}
+
+/* TMDB metadata lookup */
+.tmdb-import{margin:0 0 18px;padding:14px;background:var(--surface, #f7f8fa)}.tmdb-results{display:grid;gap:8px;margin-top:12px}.tmdb-result{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.tmdb-result img{width:42px;height:62px;object-fit:cover;border-radius:6px;background:#ddd}.tmdb-result span{display:block}.tmdb-result small{display:block;opacity:.7}
