@@ -12,3 +12,5 @@
 #offersPage .notice{margin-bottom:18px}#offerForm .fields{margin-bottom:14px}.offer-toggle{white-space:nowrap}
 
 .outline.danger{border-color:#74313b;color:#ff8a94}.outline.danger:hover{background:#32151b;border-color:#a8424d}.outline.danger:disabled{opacity:.45;cursor:not-allowed}
+
+.tmdb-artwork-preview{display:grid;grid-template-columns:minmax(90px,150px) 1fr;gap:12px;margin-top:14px}.tmdb-artwork-preview:empty{display:none}.tmdb-artwork-preview figure{margin:0;min-width:0}.tmdb-artwork-preview img{display:block;width:100%;max-height:190px;object-fit:contain;object-position:left center;border-radius:6px;background:#09090d}.tmdb-artwork-preview figcaption{font-size:9px;color:#999;margin-top:5px}.tmdb-attribution{line-height:1.5;margin:12px 0 0}.tmdb-result:disabled{opacity:.5;cursor:wait}
