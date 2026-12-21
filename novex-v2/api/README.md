@@ -26,7 +26,7 @@ Current limits: 10 GB per file and a maximum video duration reservation of 10,80
 
 The account ID, Supabase URL and publishable key are configured as non-secret Worker variables. The R2 bucket binding is present but is not yet used by the video-ingestion routes.
 
-To verify the credential end to end, an authorized Studio account still needs a title with a verified, active Zambia streaming licence and a real upload test. The Worker health endpoint is expected to report `stream_configured: true`, but a successful external health request and real TUS upload have not yet been confirmed.
+To verify the credential end to end, an authorized Studio account still needs a title with a verified, active Zambia streaming licence and a real upload test. The Cloudflare deployment and secret binding are confirmed; a successful external health request and real TUS upload have not yet been confirmed.
 
 ## API routes
 
@@ -47,7 +47,7 @@ To verify the credential end to end, an authorized Studio account still needs a 
 
 ## Security note
 
-Supabase RLS remains the database authorization layer. The media Worker checks the JWT through Supabase Auth and uses the user's JWT for database writes; it does not use a service-role key. The project migration also revokes table-level privileges that bypass RLS from the existing public tables. Default-privilege changes could not be applied by the current database migration role, so future table migrations must include the same explicit privilege revocation.
+Supabase RLS remains the database authorization layer. The media Worker checks the JWT through Supabase Auth and uses the user's JWT for viewer-scoped reads and upload database writes. Its optional private analytics-session insert uses a server-only Supabase secret API key; it does not use a service-role key. The project migration also revokes table-level privileges that bypass RLS from the existing public tables. Default-privilege changes could not be applied by the current database migration role, so future table migrations must include the same explicit privilege revocation.
 
 ## Private playback analytics Worker
 
@@ -56,7 +56,7 @@ A separate Worker is deployed from `analytics-worker.js` as:
 - Worker name: `novex-stream-analytics-api`
 - URL: `https://novex-stream-analytics-api.novextech77.workers.dev`
 - Routes:
-  - `POST /v1/playback/sessions` — authenticated viewer starts a session for a published title with a ready primary asset.
+  - Direct `POST /v1/playback/sessions` is disabled (HTTP 410). Playback sessions are created server-side by the media Worker only after authorization and signed-token issuance.
   - `POST /v1/playback/sessions/{sessionId}/heartbeat` — owner-only heartbeat; elapsed watch time is capped using server time and duplicate sequence numbers are rejected.
   - `GET /v1/admin/analytics?window=24h|7d|30d|all` — role-checked aggregate analytics for admins and active content managers.
   - `GET /health` — service configuration status.
@@ -65,6 +65,6 @@ The database table `public.playback_sessions` is RLS-enabled and has no grants f
 
 ### Analytics credential status
 
-The analytics Worker is deployed with observability logs and traces enabled, but its required `SUPABASE_SECRET_KEY` secret is not yet configured. Create a new Supabase secret API key (`sb_secret_…`) under **Project Settings → API Keys**, then add it as a Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**. Never paste this key into ChatGPT, GitHub, browser code, or the admin page.
+The analytics Worker is deployed with observability logs and traces enabled, and its `SUPABASE_SECRET_KEY` secret is configured. For secure session creation, add that same secret API key as a second Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-media-api → Settings → Variables and Secrets**. This second binding is still pending. Never paste the key into ChatGPT, GitHub, browser code, or the admin page.
 
-The Worker deployment is complete, but the analytics pipeline is not end-to-end active until that secret is configured and the viewer player calls session start and heartbeat. The full playback URL/entitlement gate must also be connected before production counting is treated as authoritative.
+The analytics Worker uses the configured secret to read private aggregates and accept owner-only, server-timed heartbeats. The media Worker creates playback sessions using the same secret only after issuing an authorized signed token. The viewer player sends heartbeats when a session ID is returned. Analytics remains inactive until the second secret binding is added to the media Worker and a real licensed video is played.
