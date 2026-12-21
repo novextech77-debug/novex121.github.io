@@ -16,7 +16,7 @@ const b64 = value => btoa(String.fromCharCode(...new TextEncoder().encode(String
 function corsHeaders(origin) {
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Authorization,Content-Type,Tus-Resumable,Upload-Length,Upload-Metadata,Upload-Offset",
     "Access-Control-Expose-Headers": "Location,Upload-Offset,Tus-Resumable,stream-media-id",
     "Access-Control-Max-Age": "86400",
@@ -463,6 +463,62 @@ async function prepareMovieDownload(request, env, auth) {
   return json({ status: "ready", title: title.title, file_name: safeName + ".mp4", download_url: signedBase + "/downloads/default.mp4?filename=" + encodeURIComponent(safeName), expires_at: new Date(expiresAt * 1000).toISOString() });
 }
 
+
+async function requireAdmin(request, env) {
+  const auth = await session(request, env);
+  if (!auth) return { error: json({ error: "Authentication required" }, 401) };
+  const profileRes = await sb(env, "/rest/v1/profiles?select=role&id=eq." + auth.user.id, {}, auth.token);
+  if (!profileRes.ok) return { error: json({ error: "Unable to verify administrator access" }, 502) };
+  const profile = (await profileRes.json())[0];
+  if (profile?.role !== "admin") return { error: json({ error: "Only administrators can permanently delete movies" }, 403) };
+  return { auth };
+}
+async function deleteMovie(env, auth, titleId) {
+  if (!isUuid(titleId)) return json({ error: "A valid movie title ID is required" }, 400);
+  const titleRes = await sb(env, "/rest/v1/titles?select=id,title,content_type&id=eq." + titleId, {}, auth.token);
+  if (!titleRes.ok) return json({ error: "Unable to load the movie record" }, 502);
+  const title = (await titleRes.json())[0];
+  if (!title) return json({ error: "Movie not found" }, 404);
+  if (title.content_type !== "movie") return json({ error: "This delete action is limited to movies" }, 400);
+
+  const assetsRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id&title_id=eq." + titleId, {}, auth.token);
+  if (!assetsRes.ok) return json({ error: "Unable to load the movie's video assets" }, 502);
+  const assets = await assetsRes.json();
+  const streamIds = [...new Set(assets.filter(a => a.provider === "cloudflare_stream" && a.provider_video_id).map(a => a.provider_video_id))];
+  let deletedStreamVideos = 0;
+
+  if (streamIds.length && (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID)) {
+    return json({ error: "Stream deletion is not configured. The movie was not deleted." }, 503);
+  }
+  for (const streamId of streamIds) {
+    const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
+      encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(streamId), {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN }
+      });
+    if (response.status === 404) continue;
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload?.success === false) {
+      console.error(JSON.stringify({ event: "stream_video_delete_failed", status: response.status }));
+      return json({ error: "Cloudflare Stream could not delete one of this movie's video files. The catalogue record was kept; retry deletion after checking Stream permissions." }, 502);
+    }
+    deletedStreamVideos++;
+  }
+
+  const deleteRes = await sb(env, "/rest/v1/titles?id=eq." + titleId, {
+    method: "DELETE",
+    headers: { Prefer: "return=representation" }
+  }, auth.token);
+  if (!deleteRes.ok) {
+    const detail = await deleteRes.text().catch(() => "");
+    console.error(JSON.stringify({ event: "movie_catalogue_delete_failed", status: deleteRes.status, detail: detail.slice(0, 300) }));
+    return json({ error: "Video files were removed, but the movie catalogue record could not be deleted. Retry or inspect database permissions." }, 502);
+  }
+  const removed = await deleteRes.json().catch(() => []);
+  if (!Array.isArray(removed) || !removed.length) return json({ error: "Movie was not deleted from the catalogue. Refresh and try again." }, 409);
+  return json({ deleted: true, title: title.title, deleted_stream_videos: deletedStreamVideos });
+}
+
 async function uploadStatus(env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
@@ -527,6 +583,12 @@ export default {
         const auth = await session(request, env);
         if (!auth) return cors(json({ error: "Authentication required" }, 401), origin);
         return cors(await createPlaybackToken(request, env, auth), origin);
+      }
+      const deleteMovieMatch = url.pathname.match(/^\/v1\/admin\/movies\/([0-9a-f-]{36})$/i);
+      if (deleteMovieMatch && request.method === "DELETE") {
+        const access = await requireAdmin(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await deleteMovie(env, access.auth, deleteMovieMatch[1]), origin);
       }
       if (url.pathname === "/v1/admin/uploads" && request.method === "POST") {
         const access = await requireContentTeam(request, env);
