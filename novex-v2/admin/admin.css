@@ -10,3 +10,5 @@
 
 /* Limited-Time Free promotion management */
 #offersPage .notice{margin-bottom:18px}#offerForm .fields{margin-bottom:14px}.offer-toggle{white-space:nowrap}
+
+.outline.danger{border-color:#74313b;color:#ff8a94}.outline.danger:hover{background:#32151b;border-color:#a8424d}.outline.danger:disabled{opacity:.45;cursor:not-allowed}
