@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "Novex Stream",
+  "short_name": "Novex",
+  "description": "Movies, series and anime in one streaming experience.",
+  "start_url": "./welcome.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#09090d",
+  "theme_color": "#e50914",
+  "categories": [
+    "entertainment",
+    "video"
+  ],
+  "icons": [
+    {
+      "src": "./icons/novex-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
