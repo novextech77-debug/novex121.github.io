@@ -6,6 +6,7 @@ const corsHeaders = (origin) => ({
   "Vary": "Origin"
 });
 const allowedOrigins = new Set(["https://novex-stream.pages.dev","https://novex-stream-2.pages.dev","https://novextech77-debug.github.io","http://localhost:5173","http://localhost:3000"]);
+const isAllowedOrigin = origin => allowedOrigins.has(origin) || /^https:\/\/[a-z0-9-]+\.novex-stream-2\.pages\.dev$/i.test(origin);
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...headers}});
 const isUuid = value => typeof value==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 async function supabaseRequest(env,path,options={},token) {
@@ -74,12 +75,12 @@ export default {
  async fetch(request,env) {
   const url=new URL(request.url);
   const origin=request.headers.get("Origin")||"";
-  const corsOrigin=allowedOrigins.has(origin)?origin:"https://novex-stream.pages.dev";
+  const corsOrigin=isAllowedOrigin(origin)?origin:"https://novex-stream.pages.dev";
   if(request.method==="OPTIONS") {
-   if(origin&&!allowedOrigins.has(origin)) return json({error:"Origin not allowed"},403);
+   if(origin&&!isAllowedOrigin(origin)) return json({error:"Origin not allowed"},403);
    return new Response(null,{status:204,headers:corsHeaders(corsOrigin)});
   }
-  if(origin&&!allowedOrigins.has(origin)) return json({error:"Origin not allowed"},403);
+  if(origin&&!isAllowedOrigin(origin)) return json({error:"Origin not allowed"},403);
   try {
    if(url.pathname==="/health"&&request.method==="GET") return corsResponse(json({service:"Novex Stream API",status:"ok",version:"2.0.1",password_screening:"available_via_api"}),corsOrigin);
    if(url.pathname==="/v1/auth/signup"&&request.method==="POST") {
