@@ -8,3 +8,17 @@
 
 .download-now{margin-top:7px;width:100%;border:1px solid #4b664f;background:#17251b;color:#d9f1dd;border-radius:6px;padding:8px 10px;font-size:10px;font-weight:700}.download-now:hover{background:#244b2c}.download-now:disabled{opacity:.55;cursor:wait}.download-card .poster{background:linear-gradient(145deg,#183522,#111a14);color:#9bc9a5}
 \n.saved-actions{display:flex;gap:6px;margin:8px 0}.save-toggle{flex:1;min-width:0;padding:8px 6px;font-size:11px}.save-toggle:disabled{opacity:.5;cursor:wait}\n
+
+/* Original Novex launch animation, restored for the 2.0 viewer. */
+#novexSplash{position:fixed;inset:0;z-index:20000;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(229,9,20,.16),transparent 34%),#050507;opacity:1;visibility:visible;transition:opacity .55s ease,visibility .55s ease}
+#novexSplash.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.novex-splash-inner{display:flex;flex-direction:column;align-items:center;gap:18px;animation:novexSplashIn .8s cubic-bezier(.2,.8,.2,1) both}
+.novex-splash-logo{width:92px;height:92px;display:grid;place-items:center;border-radius:24px;background:linear-gradient(145deg,#ed1721,#8f080d);color:#fff;font:900 42px Manrope,sans-serif;letter-spacing:-2px;box-shadow:0 18px 60px rgba(229,9,20,.28);animation:novexLogoPulse 1.8s ease-in-out .35s both}
+.novex-splash-name{color:#fff;font:850 29px Manrope,sans-serif;letter-spacing:5px}
+.novex-splash-tagline{color:#888891;font-size:12px;letter-spacing:2px;text-transform:uppercase}
+.novex-splash-loader{width:90px;height:2px;margin-top:5px;overflow:hidden;border-radius:99px;background:#27272c}
+.novex-splash-loader:after{content:"";display:block;width:42%;height:100%;border-radius:inherit;background:#e50914;animation:novexLoader 1.25s ease-in-out infinite}
+@keyframes novexSplashIn{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes novexLogoPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.055)}}
+@keyframes novexLoader{0%{transform:translateX(-120%)}100%{transform:translateX(260%)}}
+@media(prefers-reduced-motion:reduce){.novex-splash-inner,.novex-splash-logo,.novex-splash-loader:after{animation:none}#novexSplash{transition:none}}
