@@ -37,7 +37,7 @@ async function renderEpisodeManager(){
  const options=titles.filter(t=>["series","anime"].includes(t.content_type)),previous=titleSelect.value;
  titleSelect.innerHTML=options.length?options.map(t=>"<option value='"+esc(t.id)+"'>"+esc(t.title)+"</option>").join(""):"<option value=''>No series or anime titles yet</option>";
  if(options.some(t=>t.id===previous))titleSelect.value=previous;
- const titleId=titleSelect.value,selectedTitle=options.find(t=>t.id===titleId);
+ const titleId=titleSelect.value;
 if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option>";$("episodeList").textContent="Create a series or anime title to manage its episodes.";await populateUploadEpisodes();return}
  const seasons=await db.from("seasons").select("id,season_number,name,description,release_year").eq("title_id",titleId).order("season_number");
  if(seasons.error){$("episodeList").textContent="Could not load seasons: "+seasons.error.message;return}
@@ -46,7 +46,9 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
  seasonSelect.disabled=!seasonRows.length;
  const firstSeasonPrompt=$("firstSeasonPrompt");if(firstSeasonPrompt)firstSeasonPrompt.hidden=seasonRows.length>0;
  if(seasonRows.some(x=>x.id===oldSeason))seasonSelect.value=oldSeason;
+ else if(seasonRows.length)seasonSelect.value=seasonRows[0].id;
  const seasonId=seasonSelect.value;
+ $("addEpisode").disabled=!seasonId;
  if(!seasonId){
   $("episodeList").innerHTML=seasonRows.length?"<p class='muted'>Choose a season to view its episodes.</p>":"<p class='muted'>Add a season, then add episodes to it.</p>";
   await populateUploadEpisodes();return;
@@ -187,6 +189,7 @@ $("episodeTitle").addEventListener("change",async()=>{
  await renderEpisodeManager();await populateUploadEpisodes();
 });
 $("seasonSelect").addEventListener("change",renderEpisodeManager);
+$("refreshEpisodeStudio")?.addEventListener("click",async()=>{const button=$("refreshEpisodeStudio");button.disabled=true;try{await load();await renderEpisodeManager();toast("Series and episode catalogue refreshed.");}catch(error){toast("Refresh failed: "+error.message);}finally{button.disabled=false;}});
 $("createFirstSeason")?.addEventListener("click",async()=>{
  const titleId=$("episodeTitle").value;if(!titleId)return toast("Choose a series first.");
  const button=$("createFirstSeason");button.disabled=true;
@@ -214,7 +217,7 @@ $("addSeason").addEventListener("click",async()=>{
    const profileRole=profile.data?.role||"unavailable";
    const activeRoles=(membership.data||[]).filter(x=>x.is_active).map(x=>x.role).join(", ")||"none";
    toast("Season permission diagnostic — profile: "+profileRole+"; active team roles: "+activeRoles+". Sign out and back in, then retry. If it still fails, send me this exact message.");
-  }else toast(error.message?.includes("seasons_title_id_season_number_key")?"That season number already exists for this title.": "Season could not be added: "+error.message);
+  }else if(error.code==="23505"||error.message?.includes("seasons_title_id_season_number_key"))toast("That season number already exists for this title.");else toast("Season could not be added: "+error.message);
  }
  finally{button.disabled=false}
 });
@@ -231,7 +234,7 @@ $("addEpisode").addEventListener("click",async()=>{
   $("episodeNumber").value="";$("episodeName").value="";$("episodeDescription").value="";$("episodeRuntime").value="";
   const uploadTitle=$("uploadTitle");if(uploadTitle&&Array.from(uploadTitle.options).some(option=>option.value===titleId)){uploadTitle.value=titleId;await populateUploadEpisodes();if($("uploadEpisode"))$("uploadEpisode").value=result.data.id;}
   toast("Episode added and selected in the upload panel. Choose its video file above.");await renderEpisodeManager();
- }catch(error){toast(error.message?.includes("episodes_season_id_episode_number_key")?"That episode number already exists in this season.":"Episode could not be added: "+error.message)}
+ }catch(error){toast(error.code==="23505"||error.message?.includes("episodes_season_id_episode_number_key")?"That episode number already exists in this season.":"Episode could not be added: "+error.message)}
  finally{button.disabled=false}
 });
 async function uploadVideoFile(file,recovery=null){
