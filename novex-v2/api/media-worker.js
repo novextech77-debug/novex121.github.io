@@ -444,7 +444,8 @@ export default {
         return cors(json({
           service: "Novex Stream Media API",
           status: "ok",
-          stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID),\n          analytics_configured: Boolean(env.SUPABASE_SECRET_KEY)
+          stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID),
+          analytics_configured: Boolean(env.SUPABASE_SECRET_KEY)
         }), origin);
       }
       if (url.pathname === "/v1/playback/token" && request.method === "POST") {
