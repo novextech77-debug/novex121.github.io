@@ -15,10 +15,16 @@
   ],
   "icons": [
     {
+      "src": "./icons/novex-icon.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icons/novex-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
