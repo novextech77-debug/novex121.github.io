@@ -359,10 +359,6 @@ async function createPlaybackToken(request, env, auth) {
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({
       exp: expiresAt,
-      accessRules: [
-        { type: "ip.geoip.country", action: "allow", country: ["ZM"] },
-        { type: "any", action: "block" }
-      ]
     })
   });
   if (!tokenRes.ok) {
@@ -423,7 +419,7 @@ async function prepareMovieDownload(request, env, auth) {
   const rightsRes = await sb(env, "/rest/v1/content_licenses?select=territory_codes,starts_at,ends_at&title_id=eq." + title.id + "&status=eq.verified&streaming_allowed=eq.true&download_allowed=eq.true", {}, auth.token);
   if (!rightsRes.ok) return json({ error: "Unable to verify movie download rights." }, 502);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
-  const licensed = (await rightsRes.json()).some(row => Array.isArray(row.territory_codes) && (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
+  const licensed = (await rightsRes.json()).some(row => (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
   if (!licensed) return json({ error: "Downloads are not enabled for this movie. The creator or rights holder has not granted download permission." }, 403);
   if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) return json({ error: "A Premium entitlement is required to download this movie." }, 402);
   const assetQuery = new URLSearchParams({ select: "id,provider,provider_video_id,duration_seconds", title_id: "eq." + title.id, episode_id: "is.null", asset_kind: "eq.main", processing_status: "eq.ready", is_primary: "eq.true", limit: "1" });
@@ -456,7 +452,7 @@ async function prepareMovieDownload(request, env, auth) {
   const tokenRes = await fetch(apiBase + "/token", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ exp: expiresAt, downloadable: true, accessRules: [{ type: "ip.geoip.country", action: "allow", country: ["ZM"] }, { type: "any", action: "block" }] })
+    body: JSON.stringify({ exp: expiresAt, downloadable: true })
   });
   if (!tokenRes.ok) return json({ error: "Could not create a secure download link." }, 502);
   const tokenPayload = await tokenRes.json();
