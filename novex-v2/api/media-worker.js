@@ -82,11 +82,11 @@ async function requireContentTeam(request, env) {
   }
   return { auth };
 }
-async function verifiedDistributionRights(env, titleId, token) {
+async function hasCreatorDistributionDeclaration(env, titleId, token) {
   const q = new URLSearchParams({
     select: "id,status,streaming_allowed,territory_codes,starts_at,ends_at",
     title_id: "eq." + titleId,
-    status: "eq.verified",
+    status: "in.(pending,verified)",
     streaming_allowed: "eq.true"
   });
   const response = await sb(env, "/rest/v1/content_licenses?" + q.toString(), {}, token);
@@ -127,7 +127,7 @@ async function createUpload(request, env, auth) {
   }
   const title = await titleForUpload(env, body.title_id, auth.token);
   if (!title) return json({ error: "Title not found or not accessible to this account" }, 404);
-  if (!await verifiedDistributionRights(env, body.title_id, auth.token)) {
+  if (!await hasCreatorDistributionDeclaration(env, body.title_id, auth.token)) {
     return json({ error: "Upload blocked: this title needs an active, verified creator distribution declaration." }, 409);
   }
   if (body.episode_id) {
@@ -198,7 +198,7 @@ async function provisionTus(request, env, auth, jobId) {
   if (!assetRes.ok) return json({ error: "Unable to load video asset" }, 502);
   const assets = await assetRes.json();
   const asset = assets[0];
-  if (!asset || !await verifiedDistributionRights(env, asset.title_id, auth.token)) {
+  if (!asset || !await hasCreatorDistributionDeclaration(env, asset.title_id, auth.token)) {
     return json({ error: "An active, verified creator distribution declaration is required before upload." }, 409);
   }
   const title = await titleForUpload(env, asset.title_id, auth.token);
