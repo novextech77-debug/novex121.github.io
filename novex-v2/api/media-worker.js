@@ -1,6 +1,7 @@
 const ALLOWED_ORIGINS = new Set([
   "https://novextech77-debug.github.io",
   "https://novex-stream.pages.dev",
+  "https://novex-stream-2.pages.dev",
   "http://localhost:5173",
   "http://localhost:3000"
 ]);
@@ -81,7 +82,7 @@ async function requireContentTeam(request, env) {
   }
   return { auth };
 }
-async function verifiedZambiaRights(env, titleId, token) {
+async function verifiedDistributionRights(env, titleId, token) {
   const q = new URLSearchParams({
     select: "id,status,streaming_allowed,territory_codes,starts_at,ends_at",
     title_id: "eq." + titleId,
@@ -94,7 +95,6 @@ async function verifiedZambiaRights(env, titleId, token) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
   return rows.some(row =>
     Array.isArray(row.territory_codes) &&
-    row.territory_codes.includes("ZM") &&
     (!row.starts_at || row.starts_at <= today) &&
     (!row.ends_at || row.ends_at >= today)
   );
@@ -127,8 +127,8 @@ async function createUpload(request, env, auth) {
   }
   const title = await titleForUpload(env, body.title_id, auth.token);
   if (!title) return json({ error: "Title not found or not accessible to this account" }, 404);
-  if (!await verifiedZambiaRights(env, body.title_id, auth.token)) {
-    return json({ error: "Upload blocked: this title needs verified, active streaming rights for Zambia (ZM)." }, 409);
+  if (!await verifiedDistributionRights(env, body.title_id, auth.token)) {
+    return json({ error: "Upload blocked: this title needs an active, verified creator distribution declaration." }, 409);
   }
   if (body.episode_id) {
     const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id&id=eq." + body.episode_id, {}, auth.token);
@@ -198,8 +198,8 @@ async function provisionTus(request, env, auth, jobId) {
   if (!assetRes.ok) return json({ error: "Unable to load video asset" }, 502);
   const assets = await assetRes.json();
   const asset = assets[0];
-  if (!asset || !await verifiedZambiaRights(env, asset.title_id, auth.token)) {
-    return json({ error: "Verified Zambia streaming rights are required before upload." }, 409);
+  if (!asset || !await verifiedDistributionRights(env, asset.title_id, auth.token)) {
+    return json({ error: "An active, verified creator distribution declaration is required before upload." }, 409);
   }
   const title = await titleForUpload(env, asset.title_id, auth.token);
   if (!title) return json({ error: "Title is no longer available" }, 404);
@@ -288,9 +288,9 @@ async function createPlaybackToken(request, env, auth) {
     method: "POST",
     body: JSON.stringify({ p_title_id: title.id })
   }, auth.token);
-  if (!rightsRes.ok) return json({ error: "Unable to verify territorial streaming rights." }, 502);
+  if (!rightsRes.ok) return json({ error: "Unable to verify the title distribution declaration." }, 502);
   if (await rightsRes.json() !== true) {
-    return json({ error: "Streaming is not currently licensed for your territory." }, 403);
+    return json({ error: "This title does not currently have an active distribution declaration." }, 403);
   }
   const episodic = ["series", "anime"].includes(title.content_type);
   if (episodic && !body.episode_id) return json({ error: "Choose an episode to watch." }, 400);
@@ -423,8 +423,8 @@ async function prepareMovieDownload(request, env, auth) {
   const rightsRes = await sb(env, "/rest/v1/content_licenses?select=territory_codes,starts_at,ends_at&title_id=eq." + title.id + "&status=eq.verified&streaming_allowed=eq.true&download_allowed=eq.true", {}, auth.token);
   if (!rightsRes.ok) return json({ error: "Unable to verify movie download rights." }, 502);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
-  const licensed = (await rightsRes.json()).some(row => Array.isArray(row.territory_codes) && row.territory_codes.includes("ZM") && (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
-  if (!licensed) return json({ error: "Downloads are not licensed for this movie in Zambia. Streaming permission alone is not enough." }, 403);
+  const licensed = (await rightsRes.json()).some(row => Array.isArray(row.territory_codes) && (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
+  if (!licensed) return json({ error: "Downloads are not enabled for this movie. The creator or rights holder has not granted download permission." }, 403);
   if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) return json({ error: "A Premium entitlement is required to download this movie." }, 402);
   const assetQuery = new URLSearchParams({ select: "id,provider,provider_video_id,duration_seconds", title_id: "eq." + title.id, episode_id: "is.null", asset_kind: "eq.main", processing_status: "eq.ready", is_primary: "eq.true", limit: "1" });
   const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
