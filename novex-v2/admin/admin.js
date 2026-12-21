@@ -90,7 +90,7 @@ async function selectTMDB(item){
   }
   const genres=(detail.genres||[]).map(g=>g.name).filter(Boolean);
   const isAnimation=genres.some(g=>g.toLowerCase()==="animation")||(item.genre_ids||[]).includes(16);
-  const isAnime=isAnimation&&String(detail.original_language||item.original_language||"").toLowerCase()==="ja";
+  const isAnime=media==="tv"&&isAnimation&&String(detail.original_language||item.original_language||"").toLowerCase()==="ja";
   const year=String(detail.release_date||detail.first_air_date||item.release_date||item.first_air_date||"").slice(0,4);
   let certification="";
   if(media==="movie"){const us=(detail.release_dates?.results||[]).find(x=>x.iso_3166_1==="US");certification=(us?.release_dates||[]).map(x=>x.certification).find(Boolean)||""}
