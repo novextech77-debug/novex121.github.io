@@ -49,9 +49,12 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - Low-rated titles are presented for human review; reversible unpublishing is not yet wired into the queue.
 - Movie download pipeline is not yet implemented.
 - Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
-- Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint.
+- Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint. Its `SUPABASE_SECRET_KEY` secret is configured.
+- Deployed a signed playback-token endpoint on `novex-stream-media-api`. It verifies published status, Zambian streaming rights, premium entitlements, episode ownership, ready media, and Cloudflare Stream signed-URL enforcement before returning a four-hour token restricted to Zambia.
+- Connected the viewer dashboard to the secure playback endpoint and added a responsive HLS player with adaptive quality and episode selection for series/anime.
+- Added a private rights-check RPC and viewer RLS policy that exposes only ready primary assets for published titles. The SECURITY DEFINER rights lookup is kept in the non-exposed `private` schema; its public wrapper is SECURITY INVOKER.
 - Added an admin Viewer analytics page for 24-hour, 7-day, 30-day and all-time windows, including title/episode breakdowns.
-- The Cloudflare Stream API token is now present as a secret binding on the media Worker (verified by secret name/type only; its value remains private). A real upload still needs end-to-end testing with an authorized Studio account and an active verified Zambia licence. The analytics Worker is deployed, but its server-only `SUPABASE_SECRET_KEY` secret and viewer-player heartbeat integration are still pending; counts are not yet live or production-authoritative.
+- The Cloudflare Stream API token and analytics `SUPABASE_SECRET_KEY` are both configured as Cloudflare Worker secrets (values remain private). A real upload and playback still need end-to-end testing with an authorized Studio account, an active verified Zambia licence, and a fully processed video. The viewer player is connected to secure playback but is not yet connected to analytics session/heartbeat reporting; counts are not yet live or production-authoritative.
 
 ## Acceptance criteria
 
