@@ -20,18 +20,13 @@ The media API is a separate Cloudflare Worker so video ingestion can be deployed
 
 Current limits: 10 GB per file and a maximum video duration reservation of 10,800 seconds (3 hours). TUS is used for resumable uploads, including files over 200 MB.
 
-## Required secret — manual setup
+## Stream credential status
 
-The Worker is deployed, but upload creation returns HTTP 503 until the secret below is configured.
+<badge>Configured</badge> The Cloudflare account now lists the `CLOUDFLARE_STREAM_API_TOKEN` secret binding on `novex-stream-media-api`. Only its name and secret type are visible through configuration inspection; the credential value remains private.
 
-1. In Cloudflare, open **My Profile → API Tokens → Create Token → Custom Token**.
-2. Grant only the account-scoped **Stream Read** and **Stream Write** permissions for the Novex Cloudflare account.
-3. Create the token. Do not paste it into ChatGPT, GitHub, source code, or the admin page.
-4. Open **Workers & Pages → novex-stream-media-api → Settings → Variables and Secrets**.
-5. Add a **Secret** named exactly `CLOUDFLARE_STREAM_API_TOKEN`, paste the token into Cloudflare's secret field, and save/deploy the Worker.
-6. Open `/health` on the Worker. It should report `stream_configured: true`.
+The account ID, Supabase URL and publishable key are configured as non-secret Worker variables. The R2 bucket binding is present but is not yet used by the video-ingestion routes.
 
-The account ID is already configured as a non-secret Worker variable. The Supabase URL and publishable key are also non-secret Worker variables. The R2 bucket binding is present but is not yet used by the video-ingestion routes.
+To verify the credential end to end, an authorized Studio account still needs a title with a verified, active Zambia streaming licence and a real upload test. The Worker health endpoint is expected to report `stream_configured: true`, but a successful external health request and real TUS upload have not yet been confirmed.
 
 ## API routes
 
@@ -45,10 +40,9 @@ The account ID is already configured as a non-secret Worker variable. The Supaba
 - Uploads are limited to content managers and admins; the test creator account is not automatically granted upload access.
 - A title must have a verified, active streaming licence for Zambia before an upload can be provisioned.
 - The admin website is still on the development branch and is not deployed.
-- No playback URL is published by this workflow. Playback token generation and player integration are separate work.
+- No playback URL is published by this workflow. Playback token generation, entitlement validation and player integration are separate work.
 - Poster/backdrop/subtitle R2 uploads and Stream webhooks are not implemented yet.
-- The Stream secret must be set manually in Cloudflare. No token is committed to this repository.
-- End-to-end upload testing still requires the secret, a verified ZM licence, and a permitted Studio account.
+- End-to-end upload testing still requires a verified ZM licence, a permitted Studio account, and a successful real upload.
 
 ## Security note
 
@@ -66,13 +60,10 @@ A separate Worker is deployed from `analytics-worker.js` as:
   - `GET /v1/admin/analytics?window=24h|7d|30d|all` — role-checked aggregate analytics for admins and active content managers.
   - `GET /health` — service configuration status.
 
-The database table `public.playback_sessions` is RLS-enabled and has no grants for `anon` or `authenticated`; only `service_role` can access it. The Worker validates viewer JWTs through Supabase Auth, validates that a title is published and a ready primary video asset exists, and uses the server-only Supabase service-role key for analytics writes/reads. The admin route re-checks the viewer's role and returns aggregates only; it does not return viewer identities.
+The database table `public.playback_sessions` is RLS-enabled and has no grants for `anon` or `authenticated`; only `service_role` can access it. The Worker validates viewer JWTs through Supabase Auth and uses a server-only Supabase secret API key to write/read analytics. The admin route re-checks the viewer's role and returns aggregates only; it does not return viewer identities.
 
-### Required secret and deployment
+### Analytics credential status
 
-1. Deploy `analytics-worker.js` as `novex-stream-analytics-api` with non-secret variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
-2. In **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**, add `SUPABASE_SECRET_KEY` as a **Secret**. Create a new Supabase **secret API key** (`sb_secret_…`) under **Project Settings → API Keys** and use that value. The Worker sends it only in the `apikey` header; it is never exposed to viewers. Never put it in GitHub, browser code, or ChatGPT.
-3. Check `/health`; it should report `configured: true`.
-4. The admin dashboard's Viewer analytics page is configured to call this Worker.
+The analytics Worker is deployed with observability logs and traces enabled, but its required `SUPABASE_SECRET_KEY` secret is not yet configured. Create a new Supabase secret API key (`sb_secret_…`) under **Project Settings → API Keys**, then add it as a Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**. Never paste this key into ChatGPT, GitHub, browser code, or the admin page.
 
-The Worker deployment is complete. The analytics pipeline is not end-to-end active until `SUPABASE_SECRET_KEY` is added as a Worker secret and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
+The Worker deployment is complete, but the analytics pipeline is not end-to-end active until that secret is configured and the viewer player calls session start and heartbeat. The full playback URL/entitlement gate must also be connected before production counting is treated as authoritative.
