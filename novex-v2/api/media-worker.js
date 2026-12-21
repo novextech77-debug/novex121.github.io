@@ -408,6 +408,65 @@ async function createPlaybackToken(request, env, auth) {
     expires_at: new Date(expiresAt * 1000).toISOString()
   });
 }
+
+async function prepareMovieDownload(request, env, auth) {
+  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Download service is not configured." }, 503);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const body = parsed.body || {};
+  if (!isUuid(body.title_id)) return json({ error: "A valid movie title_id is required." }, 400);
+  const titleRes = await sb(env, "/rest/v1/titles?select=id,title,content_type,status,is_premium&id=eq." + body.title_id + "&status=eq.published", {}, auth.token);
+  if (!titleRes.ok) return json({ error: "Unable to validate movie access." }, 502);
+  const title = (await titleRes.json())[0];
+  if (!title) return json({ error: "This title is not available." }, 404);
+  if (title.content_type !== "movie") return json({ error: "Offline downloads are currently available for movies only." }, 403);
+  const rightsRes = await sb(env, "/rest/v1/content_licenses?select=territory_codes,starts_at,ends_at&title_id=eq." + title.id + "&status=eq.verified&streaming_allowed=eq.true&download_allowed=eq.true", {}, auth.token);
+  if (!rightsRes.ok) return json({ error: "Unable to verify movie download rights." }, 502);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lusaka" }).format(new Date());
+  const licensed = (await rightsRes.json()).some(row => Array.isArray(row.territory_codes) && row.territory_codes.includes("ZM") && (!row.starts_at || row.starts_at <= today) && (!row.ends_at || row.ends_at >= today));
+  if (!licensed) return json({ error: "Downloads are not licensed for this movie in Zambia. Streaming permission alone is not enough." }, 403);
+  if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) return json({ error: "A Premium entitlement is required to download this movie." }, 402);
+  const assetQuery = new URLSearchParams({ select: "id,provider,provider_video_id,duration_seconds", title_id: "eq." + title.id, episode_id: "is.null", asset_kind: "eq.main", processing_status: "eq.ready", is_primary: "eq.true", limit: "1" });
+  const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
+  if (!assetRes.ok) return json({ error: "Unable to load the ready movie asset." }, 502);
+  const asset = (await assetRes.json())[0];
+  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This movie does not have a ready video yet." }, 409);
+  const apiBase = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
+  const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
+  const detailRes = await fetch(apiBase, { headers });
+  if (!detailRes.ok) return json({ error: "Could not verify movie processing status." }, 502);
+  const detailPayload = await detailRes.json();
+  const video = detailPayload && detailPayload.result;
+  if (!detailPayload.success || !video || !video.playback || !video.playback.hls) return json({ error: "Cloudflare Stream did not return video details." }, 502);
+  if (video.requireSignedURLs !== true) return json({ error: "This video is not protected by signed URLs. Ask an administrator to secure the asset." }, 409);
+  if (video.readyToStream !== true || video.status.state !== "ready" || Number(video.status.pctComplete || 0) < 100) return json({ error: "Video processing is not complete yet." }, 409);
+  let downloadsRes = await fetch(apiBase + "/downloads", { headers });
+  if (!downloadsRes.ok) return json({ error: "Could not check MP4 download preparation." }, 502);
+  let downloadsPayload = await downloadsRes.json();
+  let mp4 = downloadsPayload && downloadsPayload.result && downloadsPayload.result.default;
+  if (!mp4) {
+    downloadsRes = await fetch(apiBase + "/downloads/default", { method: "POST", headers });
+    if (!downloadsRes.ok) return json({ error: "Cloudflare Stream could not prepare the MP4 download." }, 502);
+    downloadsPayload = await downloadsRes.json();
+    mp4 = downloadsPayload && downloadsPayload.result && downloadsPayload.result.default;
+  }
+  if (!downloadsPayload.success || !mp4) return json({ error: "Cloudflare Stream did not return MP4 download status." }, 502);
+  if (mp4.status !== "ready") return json({ status: "preparing", percent_complete: Number(mp4.percentComplete || 0), message: "Secure MP4 is being prepared. Try again shortly." }, 202);
+  const expiresAt = Math.floor(Date.now() / 1000) + 30 * 60;
+  const tokenRes = await fetch(apiBase + "/token", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ exp: expiresAt, downloadable: true, accessRules: [{ type: "ip.geoip.country", action: "allow", country: ["ZM"] }, { type: "any", action: "block" }] })
+  });
+  if (!tokenRes.ok) return json({ error: "Could not create a secure download link." }, 502);
+  const tokenPayload = await tokenRes.json();
+  const signedToken = tokenPayload && tokenPayload.result && tokenPayload.result.token;
+  if (!tokenPayload.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed download token." }, 502);
+  const safeName = String(title.title || "novex-movie").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "novex-movie";
+  const signedBase = video.playback.hls.replace(asset.provider_video_id, signedToken).replace(/\/manifest\/video\.m3u8(?:\?.*)?$/, "");
+  return json({ status: "ready", title: title.title, file_name: safeName + ".mp4", download_url: signedBase + "/downloads/default.mp4?filename=" + encodeURIComponent(safeName), expires_at: new Date(expiresAt * 1000).toISOString() });
+}
+
 async function uploadStatus(env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
@@ -462,6 +521,11 @@ export default {
           stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID),
           analytics_configured: Boolean(env.SUPABASE_SECRET_KEY)
         }), origin);
+      }
+      if (url.pathname === "/v1/downloads/prepare" && request.method === "POST") {
+        const auth = await session(request, env);
+        if (!auth) return cors(json({ error: "Authentication required" }, 401), origin);
+        return cors(await prepareMovieDownload(request, env, auth), origin);
       }
       if (url.pathname === "/v1/playback/token" && request.method === "POST") {
         const auth = await session(request, env);
