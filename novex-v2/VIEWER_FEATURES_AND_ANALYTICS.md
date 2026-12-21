@@ -75,3 +75,14 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - New titles are always created with `is_premium=false` while Premium is paused.
 - Existing server-side entitlement checks remain fail-closed for any legacy title that is already marked Premium. Do not remove or bypass those checks as a shortcut; review any legacy Premium-marked content before reopening the feature.
 - No payment gateway, checkout, recurring billing, or paid entitlement activation should be introduced until a separate security and provider review is completed.
+
+
+## Free downloads for movies, series and anime
+
+The viewer can request MP4 downloads for published movies and for individual published series/anime episodes. Download access is independent of a Premium subscription for Free titles, but the media API still requires an active verified licence with explicit download permission for the viewer's territory, a ready primary video asset, and a valid signed download URL. Each download URL expires after 30 minutes. Premium-marked legacy content retains its entitlement check while Premium rollout is paused.
+
+The viewer library records download requests on the current device; it is not a cloud-backed offline library or DRM-protected offline playback. Browser downloads are saved through the browser's normal download handling.
+
+## Licence email reminders
+
+The admin dashboard continues to show verified rights expiring within seven days. The intended email recipient is Novextech77@gmail.com. Automated email delivery is not active yet because the Cloudflare account currently has no onboarded custom sending domain. Once a sender domain is available and verified, configure Cloudflare Email Sending and the scheduled reminder worker before treating email delivery as enabled.
