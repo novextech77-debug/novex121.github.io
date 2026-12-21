@@ -98,3 +98,14 @@ The admin dashboard continues to show verified rights expiring within seven days
 - The PWA install prompt is browser-dependent; verify installability on Android Chrome after the current deployment succeeds.
 - No Android APK/AAB has been built or signed yet. A Trusted Web Activity or native wrapper requires a final HTTPS domain, package ID, signing key, Digital Asset Links file and device QA. Google Play submissions should use an Android App Bundle (AAB), not a standalone APK.
 - Google Search Console ownership verification and sitemap submission remain manual release tasks after the custom domain is live.
+
+
+## Uploaded artwork and featured-title hero
+
+- Admins can upload portrait posters and landscape backdrops for existing titles from the Content Library artwork panel.
+- Accepted formats: JPEG, PNG, WebP and AVIF; maximum 8 MB per image. SVG is rejected. The media Worker validates the image signature and stores the original in the existing private R2 bucket.
+- Artwork is attached to the title record and delivered publicly only while the title is published. Draft/unpublished title images are not served by the public artwork route.
+- Viewer cards prefer uploaded posters, then TMDB poster artwork, then a title-initial fallback. The home hero prefers uploaded backdrops, then TMDB backdrop/poster, then a branded gradient fallback; no blank hero panel is shown while artwork is loading.
+- The home hero rotates every 30 seconds among up to eight published titles, ranked using aggregate validated playback-session starts (55%) and average viewer rating (45%), with featured/newer tie-breakers. It includes title, type, year, rating/views where available, and a Watch action.
+- Public hero metrics are exposed through a narrowly scoped database function that returns only per-title aggregate counts and averages, never viewer IDs or individual viewing records.
+- Real upload and browser image-rendering tests remain to be completed using an admin account and published test title.
