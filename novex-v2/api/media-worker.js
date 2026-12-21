@@ -43,6 +43,15 @@ async function sb(env, path, options = {}, token) {
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   return fetch(env.SUPABASE_URL + path, { ...options, headers });
 }
+async function serviceSb(env, path, options = {}) {
+  if (!env.SUPABASE_SECRET_KEY) return null;
+  const headers = new Headers(options.headers || {});
+  headers.set("apikey", env.SUPABASE_SECRET_KEY);
+  if (env.SUPABASE_SECRET_KEY.startsWith("sb_secret_")) headers.delete("Authorization");
+  else headers.set("Authorization", "Bearer " + env.SUPABASE_SECRET_KEY);
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  return fetch(env.SUPABASE_URL + path, { ...options, headers });
+}
 async function session(request, env) {
   const authorization = request.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) return null;
@@ -267,7 +276,7 @@ async function createPlaybackToken(request, env, auth) {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
-  if (!isUuid(body.title_id) || (body.episode_id != null && !isUuid(body.episode_id))) {
+  if (!isUuid(body.title_id) || (body.episode_id != null && !isUuid(body.episode_id)) || (body.client_session_key != null && !isUuid(body.client_session_key))) {
     return json({ error: "A valid title_id and optional episode_id are required." }, 400);
   }
   const titleRes = await sb(env, "/rest/v1/titles?select=id,title,content_type,status,is_premium,runtime_seconds&id=eq." +
@@ -350,6 +359,28 @@ async function createPlaybackToken(request, env, auth) {
   const tokenPayload = await tokenRes.json();
   const signedToken = tokenPayload?.result?.token;
   if (!tokenPayload?.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed playback token." }, 502);
+  let analyticsSessionId = null;
+  if (env.SUPABASE_SECRET_KEY && isUuid(body.client_session_key)) {
+    const sessionRes = await serviceSb(env, "/rest/v1/playback_sessions", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        user_id: auth.user.id,
+        title_id: title.id,
+        episode_id: body.episode_id || null,
+        client_session_key: body.client_session_key
+      })
+    });
+    if (sessionRes?.ok) {
+      analyticsSessionId = (await sessionRes.json())[0]?.id || null;
+    } else if (sessionRes?.status === 409) {
+      const existing = await serviceSb(env, "/rest/v1/playback_sessions?select=id&user_id=eq." +
+        auth.user.id + "&client_session_key=eq." + body.client_session_key);
+      if (existing?.ok) analyticsSessionId = (await existing.json())[0]?.id || null;
+    } else {
+      console.error(JSON.stringify({ event: "playback_analytics_session_create_failed", status: sessionRes?.status || 0 }));
+    }
+  }
   return json({
     title: title.title,
     content_type: title.content_type,
@@ -358,6 +389,7 @@ async function createPlaybackToken(request, env, auth) {
       hls: video.playback.hls.replace(asset.provider_video_id, signedToken),
       dash: video.playback.dash ? video.playback.dash.replace(asset.provider_video_id, signedToken) : null
     },
+    analytics_session_id: analyticsSessionId,
     expires_at: new Date(expiresAt * 1000).toISOString()
   });
 }
