@@ -184,9 +184,9 @@ $("addSeason").addEventListener("click",async()=>{
  if(!titleId||!rawNumber||!Number.isInteger(number)||number<0)return toast("Choose a series and enter a whole season number of 0 or higher.");if(year!==null&&(!Number.isInteger(year)||year<1888||year>2100))return toast("Enter a valid season release year.");
  const button=$("addSeason");button.disabled=true;
  try{
-  const result=await db.from("seasons").insert({title_id:titleId,season_number:number,name:name||null,description:description||null,release_year:year});
+  const result=await db.from("seasons").insert({title_id:titleId,season_number:number,name:name||null,description:description||null,release_year:year}).select("id").single();
   if(result.error)throw result.error;
-  $("seasonNumber").value="";$("seasonName").value="";if($("seasonDescription"))$("seasonDescription").value="";if($("seasonYear"))$("seasonYear").value="";toast("Season added.");await renderEpisodeManager();
+  $("seasonNumber").value="";$("seasonName").value="";if($("seasonDescription"))$("seasonDescription").value="";if($("seasonYear"))$("seasonYear").value="";await renderEpisodeManager();if($("seasonSelect"))$("seasonSelect").value=result.data.id;await renderEpisodeManager();toast("Season added and selected. You can now add its episodes.");
  }catch(error){toast(error.message?.includes("seasons_title_id_season_number_key")?"That season number already exists for this title.": "Season could not be added: "+error.message)}
  finally{button.disabled=false}
 });
