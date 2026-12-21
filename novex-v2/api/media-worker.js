@@ -436,41 +436,67 @@ async function prepareMovieDownload(request, env, auth) {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
-  if (!isUuid(body.title_id)) return json({ error: "A valid movie title_id is required." }, 400);
+  if (!isUuid(body.title_id) || (body.episode_id != null && !isUuid(body.episode_id))) {
+    return json({ error: "A valid title_id and optional episode_id are required." }, 400);
+  }
   const titleRes = await sb(env, "/rest/v1/titles?select=id,title,content_type,status,is_premium&id=eq." + body.title_id + "&status=eq.published", {}, auth.token);
-  if (!titleRes.ok) return json({ error: "Unable to validate movie access." }, 502);
+  if (!titleRes.ok) return json({ error: "Unable to validate content access." }, 502);
   const title = (await titleRes.json())[0];
   if (!title) return json({ error: "This title is not available." }, 404);
-  if (title.content_type !== "movie") return json({ error: "Offline downloads are currently available for movies only." }, 403);
+  const episodic = ["series", "anime"].includes(title.content_type);
+  if (!episodic && title.content_type !== "movie") return json({ error: "Downloads are not supported for this content type." }, 403);
+  if (episodic && !body.episode_id) return json({ error: "Choose an episode before downloading this series or anime." }, 400);
+  if (!episodic && body.episode_id) return json({ error: "Movies do not use episode downloads." }, 400);
+  let episode = null;
+  if (body.episode_id) {
+    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id,episode_number,title&id=eq." + body.episode_id, {}, auth.token);
+    if (!episodeRes.ok) return json({ error: "Unable to validate episode." }, 502);
+    episode = (await episodeRes.json())[0];
+    if (!episode) return json({ error: "Episode not found." }, 404);
+    const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id&id=eq." + episode.season_id, {}, auth.token);
+    if (!seasonRes.ok || (await seasonRes.json())[0]?.title_id !== title.id) {
+      return json({ error: "This episode does not belong to the selected title." }, 400);
+    }
+  }
   const downloadRights = await activeDistributionPermission(env, title.id, request.cf?.country, true);
-  if (!downloadRights.ok) return json({ error: "Unable to verify movie download rights." }, 502);
-  if (!downloadRights.allowed) return json({ error: "Downloads are not enabled for this movie or are not licensed in your region." }, 403);
-  if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) return json({ error: "A Premium entitlement is required to download this movie." }, 402);
-  const assetQuery = new URLSearchParams({ select: "id,provider,provider_video_id,duration_seconds", title_id: "eq." + title.id, episode_id: "is.null", asset_kind: "eq.main", processing_status: "eq.ready", is_primary: "eq.true", limit: "1" });
+  if (!downloadRights.ok) return json({ error: "Unable to verify download rights." }, 502);
+  if (!downloadRights.allowed) return json({ error: "Downloads are not enabled for this title or episode, or are not licensed in your region." }, 403);
+  if (title.is_premium && !await hasPremiumAccess(env, auth.user.id, auth.token)) {
+    return json({ error: "A Premium entitlement is required for this Premium title." }, 402);
+  }
+  const assetQuery = new URLSearchParams({
+    select: "id,provider,provider_video_id,duration_seconds",
+    title_id: "eq." + title.id,
+    episode_id: body.episode_id ? "eq." + body.episode_id : "is.null",
+    asset_kind: "eq.main",
+    processing_status: "eq.ready",
+    is_primary: "eq.true",
+    limit: "1"
+  });
   const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
-  if (!assetRes.ok) return json({ error: "Unable to load the ready movie asset." }, 502);
+  if (!assetRes.ok) return json({ error: "Unable to load the ready video asset." }, 502);
   const asset = (await assetRes.json())[0];
-  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This movie does not have a ready video yet." }, 409);
+  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This video does not have a ready primary asset yet." }, 409);
   const apiBase = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
   const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
   const detailRes = await fetch(apiBase, { headers });
-  if (!detailRes.ok) return json({ error: "Could not verify movie processing status." }, 502);
+  if (!detailRes.ok) return json({ error: "Could not verify video processing status." }, 502);
   const detailPayload = await detailRes.json();
-  const video = detailPayload && detailPayload.result;
-  if (!detailPayload.success || !video || !video.playback || !video.playback.hls) return json({ error: "Cloudflare Stream did not return video details." }, 502);
+  const video = detailPayload?.result;
+  if (!detailPayload?.success || !video?.playback?.hls) return json({ error: "Cloudflare Stream did not return video details." }, 502);
   if (video.requireSignedURLs !== true) return json({ error: "This video is not protected by signed URLs. Ask an administrator to secure the asset." }, 409);
-  if (video.readyToStream !== true || video.status.state !== "ready" || Number(video.status.pctComplete || 0) < 100) return json({ error: "Video processing is not complete yet." }, 409);
+  if (video.readyToStream !== true || video.status?.state !== "ready" || Number(video.status?.pctComplete || 0) < 100) return json({ error: "Video processing is not complete yet." }, 409);
   let downloadsRes = await fetch(apiBase + "/downloads", { headers });
   if (!downloadsRes.ok) return json({ error: "Could not check MP4 download preparation." }, 502);
   let downloadsPayload = await downloadsRes.json();
-  let mp4 = downloadsPayload && downloadsPayload.result && downloadsPayload.result.default;
+  let mp4 = downloadsPayload?.result?.default;
   if (!mp4) {
     downloadsRes = await fetch(apiBase + "/downloads/default", { method: "POST", headers });
     if (!downloadsRes.ok) return json({ error: "Cloudflare Stream could not prepare the MP4 download." }, 502);
     downloadsPayload = await downloadsRes.json();
-    mp4 = downloadsPayload && downloadsPayload.result && downloadsPayload.result.default;
+    mp4 = downloadsPayload?.result?.default;
   }
-  if (!downloadsPayload.success || !mp4) return json({ error: "Cloudflare Stream did not return MP4 download status." }, 502);
+  if (!downloadsPayload?.success || !mp4) return json({ error: "Cloudflare Stream did not return MP4 download status." }, 502);
   if (mp4.status !== "ready") return json({ status: "preparing", percent_complete: Number(mp4.percentComplete || 0), message: "Secure MP4 is being prepared. Try again shortly." }, 202);
   const expiresAt = Math.floor(Date.now() / 1000) + 30 * 60;
   const tokenRes = await fetch(apiBase + "/token", {
@@ -480,13 +506,20 @@ async function prepareMovieDownload(request, env, auth) {
   });
   if (!tokenRes.ok) return json({ error: "Could not create a secure download link." }, 502);
   const tokenPayload = await tokenRes.json();
-  const signedToken = tokenPayload && tokenPayload.result && tokenPayload.result.token;
-  if (!tokenPayload.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed download token." }, 502);
-  const safeName = String(title.title || "novex-movie").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "novex-movie";
+  const signedToken = tokenPayload?.result?.token;
+  if (!tokenPayload?.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed download token." }, 502);
+  const baseName = String(title.title || "novex-content").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 75) || "novex-content";
+  const episodePart = episode ? "-S" + String(episode.season_number || 1).padStart(2, "0") + "E" + String(episode.episode_number || 1).padStart(2, "0") : "";
+  const safeName = (baseName + episodePart).slice(0, 90);
   const signedBase = video.playback.hls.replace(asset.provider_video_id, signedToken).replace(/\/manifest\/video\.m3u8(?:\?.*)?$/, "");
-  return json({ status: "ready", title: title.title, file_name: safeName + ".mp4", download_url: signedBase + "/downloads/default.mp4?filename=" + encodeURIComponent(safeName), expires_at: new Date(expiresAt * 1000).toISOString() });
+  return json({
+    status: "ready",
+    title: episode ? title.title + " · " + (episode.title || "Episode " + episode.episode_number) : title.title,
+    file_name: safeName + ".mp4",
+    download_url: signedBase + "/downloads/default.mp4?filename=" + encodeURIComponent(safeName),
+    expires_at: new Date(expiresAt * 1000).toISOString()
+  });
 }
-
 
 async function requireAdmin(request, env) {
   const auth = await session(request, env);
