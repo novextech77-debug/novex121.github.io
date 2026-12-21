@@ -511,7 +511,8 @@ async function prepareMovieDownload(request, env, auth) {
   const title = (await titleRes.json())[0];
   if (!title) return json({ error: "This title is not available." }, 404);
   const episodic = ["series", "anime"].includes(title.content_type);
-  if (!episodic && title.content_type !== "movie") return json({ error: "Downloads are not supported for this content type." }, 403);
+  const downloadableMovie = ["movie", "short_film"].includes(title.content_type);
+  if (!episodic && !downloadableMovie) return json({ error: "Downloads are not supported for this content type." }, 403);
   if (episodic && !body.episode_id) return json({ error: "Choose an episode before downloading this series or anime." }, 400);
   if (!episodic && body.episode_id) return json({ error: "Movies do not use episode downloads." }, 400);
   let episode = null;
@@ -734,10 +735,10 @@ export default {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") {
-      if (!ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403);
+      if (origin && !originAllowed(origin)) return json({ error: "Origin not allowed" }, 403);
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-    if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403);
+    if (origin && !originAllowed(origin)) return json({ error: "Origin not allowed" }, 403);
     try {
       if (url.pathname === "/health" && request.method === "GET") {
         return cors(json({
