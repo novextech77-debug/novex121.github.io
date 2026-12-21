@@ -65,9 +65,9 @@ The database table `public.playback_sessions` is RLS-enabled and has no grants f
 
 ### Analytics credential status
 
-The analytics Worker is deployed with observability logs and traces enabled, and its `SUPABASE_SECRET_KEY` secret is configured. For secure session creation, add that same secret API key as a second Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-media-api → Settings → Variables and Secrets**. This second binding is still pending. Never paste the key into ChatGPT, GitHub, browser code, or the admin page.
+The analytics Worker is deployed with observability logs and traces enabled, and its `SUPABASE_SECRET_KEY` secret is configured. For secure session creation, add that same secret API key as a second Cloudflare Worker Secret named exactly `SUPABASE_SECRET_KEY` under **Workers & Pages → novex-stream-media-api → Settings → Variables and Secrets**. This second binding has now been configured on the media Worker. The next verification is a real playback test using a published title with an active, verified Zambia licence and a ready Stream asset. Never paste the key into ChatGPT, GitHub, browser code, or the admin page.
 
-The analytics Worker uses the configured secret to read private aggregates and accept owner-only, server-timed heartbeats. The media Worker creates playback sessions using the same secret only after issuing an authorized signed token. The viewer player sends heartbeats when a session ID is returned. Analytics remains inactive until the second secret binding is added to the media Worker and a real licensed video is played.
+The analytics Worker uses the configured secret to read private aggregates and accept owner-only, server-timed heartbeats. The media Worker creates playback sessions using the same secret only after issuing an authorized signed token. The viewer player sends heartbeats when a session ID is returned. The media Worker secret binding is configured. Analytics will only record real playback after a licensed video is played and the player receives an analytics session ID.
 
 
 ## TMDB metadata integration
