@@ -1,0 +1,325 @@
+const ALLOWED_ORIGINS = new Set([
+  "https://novextech77-debug.github.io",
+  "https://novex-stream.pages.dev",
+  "http://localhost:5173",
+  "http://localhost:3000"
+]);
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024;
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status,
+  headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
+});
+const isUuid = value => typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const b64 = value => btoa(String.fromCharCode(...new TextEncoder().encode(String(value))));
+function corsHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,Tus-Resumable,Upload-Length,Upload-Metadata,Upload-Offset",
+    "Access-Control-Expose-Headers": "Location,Upload-Offset,Tus-Resumable,stream-media-id",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin"
+  };
+}
+function cors(response, origin) {
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return response;
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(corsHeaders(origin))) headers.set(key, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+async function readJson(request, maxBytes = 12000) {
+  const declared = Number(request.headers.get("Content-Length") || 0);
+  if (declared > maxBytes) return { error: "Request too large", status: 413 };
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > maxBytes) return { error: "Request too large", status: 413 };
+  try { return { body: JSON.parse(raw) }; }
+  catch { return { error: "Invalid JSON body", status: 400 }; }
+}
+async function sb(env, path, options = {}, token) {
+  const headers = new Headers(options.headers || {});
+  headers.set("apikey", env.SUPABASE_PUBLISHABLE_KEY);
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  return fetch(env.SUPABASE_URL + path, { ...options, headers });
+}
+async function session(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const token = authorization.slice(7);
+  if (!token || token.length > 8192) return null;
+  const response = await sb(env, "/auth/v1/user", { method: "GET" }, token);
+  if (!response.ok) return null;
+  const user = await response.json();
+  return user && isUuid(user.id) ? { user, token } : null;
+}
+async function contentTeamAccess(env, user, token) {
+  const profileRes = await sb(env, "/rest/v1/profiles?select=role&id=eq." + user.id, {}, token);
+  if (!profileRes.ok) return false;
+  const profiles = await profileRes.json();
+  if (profiles?.[0]?.role === "admin") return true;
+  const teamRes = await sb(env, "/rest/v1/novex_team_members?select=role,is_active&user_id=eq." +
+    user.id + "&is_active=eq.true", {}, token);
+  if (!teamRes.ok) return false;
+  const rows = await teamRes.json();
+  return rows.some(row => ["content_manager", "admin", "super_admin"].includes(row.role) && row.is_active === true);
+}
+async function requireContentTeam(request, env) {
+  const auth = await session(request, env);
+  if (!auth) return { error: json({ error: "Authentication required" }, 401) };
+  if (!await contentTeamAccess(env, auth.user, auth.token)) {
+    return { error: json({ error: "Active content-manager or administrator access required" }, 403) };
+  }
+  return { auth };
+}
+async function verifiedZambiaRights(env, titleId, token) {
+  const q = new URLSearchParams({
+    select: "id,status,streaming_allowed,territory_codes,starts_at,ends_at",
+    title_id: "eq." + titleId,
+    status: "eq.verified",
+    streaming_allowed: "eq.true"
+  });
+  const response = await sb(env, "/rest/v1/content_licenses?" + q.toString(), {}, token);
+  if (!response.ok) return false;
+  const rows = await response.json();
+  const today = new Date().toISOString().slice(0, 10);
+  return rows.some(row =>
+    Array.isArray(row.territory_codes) &&
+    row.territory_codes.includes("ZM") &&
+    (!row.starts_at || row.starts_at <= today) &&
+    (!row.ends_at || row.ends_at >= today)
+  );
+}
+async function titleForUpload(env, titleId, token) {
+  const response = await sb(env, "/rest/v1/titles?select=id,title,status&id=eq." + titleId, {}, token);
+  if (!response.ok) return null;
+  const rows = await response.json();
+  return rows[0] || null;
+}
+async function updateRow(env, table, id, values, token) {
+  const response = await sb(env, "/rest/v1/" + table + "?id=eq." + id, {
+    method: "PATCH",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify(values)
+  }, token);
+  return response.ok;
+}
+async function createUpload(request, env, auth) {
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const body = parsed.body || {};
+  if (!isUuid(body.title_id)) return json({ error: "A valid title_id is required" }, 400);
+  if (body.episode_id != null && !isUuid(body.episode_id)) return json({ error: "Invalid episode_id" }, 400);
+  const assetKind = body.asset_kind || "main";
+  if (!["main", "trailer", "preview", "bonus"].includes(assetKind)) return json({ error: "Invalid asset_kind" }, 400);
+  const maxDuration = Number(body.max_duration_seconds || 10800);
+  if (!Number.isInteger(maxDuration) || maxDuration < 1 || maxDuration > 36000) {
+    return json({ error: "Maximum duration must be between 1 and 36,000 seconds" }, 400);
+  }
+  const title = await titleForUpload(env, body.title_id, auth.token);
+  if (!title) return json({ error: "Title not found or not accessible to this account" }, 404);
+  if (!await verifiedZambiaRights(env, body.title_id, auth.token)) {
+    return json({ error: "Upload blocked: this title needs verified, active streaming rights for Zambia (ZM)." }, 409);
+  }
+  if (body.episode_id) {
+    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id&id=eq." + body.episode_id, {}, auth.token);
+    if (!episodeRes.ok) return json({ error: "Unable to validate episode" }, 502);
+    const episodes = await episodeRes.json();
+    if (!episodes[0]) return json({ error: "Episode not found" }, 404);
+    const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id&id=eq." + episodes[0].season_id, {}, auth.token);
+    if (!seasonRes.ok) return json({ error: "Unable to validate episode season" }, 502);
+    const seasons = await seasonRes.json();
+    if (!seasons[0] || seasons[0].title_id !== body.title_id) return json({ error: "Episode does not belong to this title" }, 400);
+  }
+  const assetResponse = await sb(env, "/rest/v1/video_assets", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      title_id: body.title_id,
+      episode_id: body.episode_id || null,
+      asset_kind: assetKind,
+      provider: "cloudflare_stream",
+      processing_status: "awaiting_upload",
+      is_primary: assetKind === "main",
+      created_by: auth.user.id
+    })
+  }, auth.token);
+  if (!assetResponse.ok) return json({ error: "Could not create video asset record" }, 502);
+  const assets = await assetResponse.json();
+  const asset = assets[0];
+  if (!asset?.id) return json({ error: "Video asset record was not returned" }, 502);
+  const jobResponse = await sb(env, "/rest/v1/novex_upload_jobs", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ video_asset_id: asset.id, requested_by: auth.user.id, status: "requested" })
+  }, auth.token);
+  if (!jobResponse.ok) {
+    await updateRow(env, "video_assets", asset.id, { processing_status: "error" }, auth.token);
+    return json({ error: "Could not create upload job" }, 502);
+  }
+  const jobs = await jobResponse.json();
+  const job = jobs[0];
+  if (!job?.id) return json({ error: "Upload job was not returned" }, 502);
+  return json({
+    job_id: job.id,
+    video_asset_id: asset.id,
+    title: title.title,
+    asset_kind: assetKind,
+    upload_endpoint: new URL("/v1/admin/uploads/" + job.id + "/tus", request.url).toString(),
+    max_upload_bytes: MAX_UPLOAD_BYTES,
+    resumable: true
+  }, 201);
+}
+async function provisionTus(request, env, auth, jobId) {
+  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) {
+    return json({ error: "Media uploads are not configured yet. The Stream API token and account ID must be added to the media Worker." }, 503);
+  }
+  const length = Number(request.headers.get("Upload-Length") || 0);
+  if (!Number.isSafeInteger(length) || length < 1 || length > MAX_UPLOAD_BYTES) {
+    return json({ error: "Upload size must be between 1 byte and 10 GB." }, 413);
+  }
+  if (request.headers.get("Tus-Resumable") !== "1.0.0") return json({ error: "Tus-Resumable 1.0.0 is required" }, 412);
+  const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,requested_by&id=eq." +
+    jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
+  if (!jobRes.ok) return json({ error: "Unable to load upload job" }, 502);
+  const jobs = await jobRes.json();
+  const job = jobs[0];
+  if (!job || job.status !== "requested" || !job.video_asset_id) return json({ error: "Upload job is not available" }, 404);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=id,title_id,asset_kind&id=eq." + job.video_asset_id, {}, auth.token);
+  if (!assetRes.ok) return json({ error: "Unable to load video asset" }, 502);
+  const assets = await assetRes.json();
+  const asset = assets[0];
+  if (!asset || !await verifiedZambiaRights(env, asset.title_id, auth.token)) {
+    return json({ error: "Verified Zambia streaming rights are required before upload." }, 409);
+  }
+  const title = await titleForUpload(env, asset.title_id, auth.token);
+  if (!title) return json({ error: "Title is no longer available" }, 404);
+  const uploadMetadata = [
+    "maxDurationSeconds " + b64("10800"),
+    "requiresignedurls",
+    "name " + b64("Novex - " + title.title + " - " + asset.asset_kind)
+  ].join(",");
+  const endpoint = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream?direct_user=true";
+  const streamResponse = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN,
+      "Tus-Resumable": "1.0.0",
+      "Upload-Length": String(length),
+      "Upload-Metadata": uploadMetadata,
+      "Upload-Creator": auth.user.id
+    }
+  });
+  if (!streamResponse.ok) {
+    const detail = (await streamResponse.text()).slice(0, 800);
+    await updateRow(env, "novex_upload_jobs", job.id, { status: "failed", error_message: "Stream upload URL creation failed (" + streamResponse.status + ")" }, auth.token);
+    await updateRow(env, "video_assets", asset.id, { processing_status: "error" }, auth.token);
+    console.error(JSON.stringify({ event: "stream_upload_provision_failed", status: streamResponse.status, detail }));
+    return json({ error: "Cloudflare Stream could not create an upload URL. Check the Stream API token permissions and account limits." }, 502);
+  }
+  const location = streamResponse.headers.get("Location");
+  const mediaId = streamResponse.headers.get("stream-media-id");
+  if (!location || !mediaId) return json({ error: "Stream did not return the expected resumable upload headers" }, 502);
+  const assetUpdated = await updateRow(env, "video_assets", asset.id, {
+    provider_video_id: mediaId,
+    processing_status: "uploading"
+  }, auth.token);
+  const jobUpdated = await updateRow(env, "novex_upload_jobs", job.id, {
+    provider_upload_id: mediaId,
+    status: "uploading",
+    error_message: null
+  }, auth.token);
+  if (!assetUpdated || !jobUpdated) return json({ error: "Upload was provisioned, but the Novex upload record could not be updated. Contact an administrator." }, 502);
+  return new Response(null, {
+    status: streamResponse.status || 201,
+    headers: {
+      "Location": location,
+      "stream-media-id": mediaId,
+      "Tus-Resumable": "1.0.0",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+async function uploadStatus(env, auth, jobId) {
+  const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
+    jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
+  if (!jobRes.ok) return json({ error: "Unable to load upload status" }, 502);
+  const jobs = await jobRes.json();
+  const job = jobs[0];
+  if (!job) return json({ error: "Upload job not found" }, 404);
+  if (!job.provider_upload_id || !env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ job });
+  const videoRes = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), {
+      headers: { "Authorization": "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN }
+    });
+  if (!videoRes.ok) return json({ job, message: "Stream status is temporarily unavailable" }, 502);
+  const payload = await videoRes.json();
+  const video = payload?.result;
+  if (!payload?.success || !video) return json({ job, message: "Stream did not return video details" }, 502);
+  const failed = video.status?.state === "error";
+  const ready = video.readyToStream === true;
+  const assetStatus = failed ? "error" : ready ? "ready" : "processing";
+  const jobStatus = failed ? "failed" : ready ? "completed" : "processing";
+  const assetPatch = {
+    processing_status: assetStatus,
+    duration_seconds: Number.isFinite(video.duration) ? Math.round(video.duration) : null
+  };
+  const jobPatch = { status: jobStatus, error_message: failed ? (video.status?.errorReasonText || "Stream processing failed") : null };
+  await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token);
+  await updateRow(env, "novex_upload_jobs", job.id, jobPatch, auth.token);
+  return json({
+    job: { ...job, status: jobStatus, error_message: jobPatch.error_message },
+    video: {
+      ready_to_stream: ready,
+      processing_state: video.status?.state || "unknown",
+      duration_seconds: video.duration || null,
+      thumbnail: video.thumbnail || null
+    }
+  });
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin") || "";
+    if (request.method === "OPTIONS") {
+      if (!ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403);
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403);
+    try {
+      if (url.pathname === "/health" && request.method === "GET") {
+        return cors(json({
+          service: "Novex Stream Media API",
+          status: "ok",
+          stream_configured: Boolean(env.CLOUDFLARE_STREAM_API_TOKEN && env.CLOUDFLARE_ACCOUNT_ID)
+        }), origin);
+      }
+      if (url.pathname === "/v1/admin/uploads" && request.method === "POST") {
+        const access = await requireContentTeam(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await createUpload(request, env, access.auth), origin);
+      }
+      const tusMatch = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})\/tus$/i);
+      if (tusMatch && request.method === "POST") {
+        const access = await requireContentTeam(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await provisionTus(request, env, access.auth, tusMatch[1]), origin);
+      }
+      const statusMatch = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})$/i);
+      if (statusMatch && request.method === "GET") {
+        const access = await requireContentTeam(request, env);
+        if (access.error) return cors(access.error, origin);
+        return cors(await uploadStatus(env, access.auth, statusMatch[1]), origin);
+      }
+      return cors(json({ error: "Not found" }, 404), origin);
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "media_api_request_failed",
+        path: url.pathname,
+        error: error instanceof Error ? error.message : "unknown"
+      }));
+      return cors(json({ error: "Internal server error" }, 500), origin);
+    }
+  }
+};
