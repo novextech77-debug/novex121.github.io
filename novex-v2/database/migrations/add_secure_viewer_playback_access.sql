@@ -1,8 +1,8 @@
 -- Secure viewer playback access for Novex Stream 2.0.
--- Only authenticated users can check whether a title has current Zambian streaming rights.
--- The function returns a boolean only; it never exposes rights-holder or contract details.
+-- The private SECURITY DEFINER function exposes only a boolean rights check.
+-- Its public RPC wrapper is SECURITY INVOKER and cannot reveal license records.
 
-CREATE OR REPLACE FUNCTION public.novex_viewer_can_stream_title(p_title_id uuid)
+CREATE OR REPLACE FUNCTION private.novex_viewer_can_stream_title(p_title_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -20,6 +20,19 @@ AS $$
         AND (cl.starts_at IS NULL OR cl.starts_at <= (now() AT TIME ZONE 'Africa/Lusaka')::date)
         AND (cl.ends_at IS NULL OR cl.ends_at >= (now() AT TIME ZONE 'Africa/Lusaka')::date)
     );
+$$;
+
+REVOKE ALL ON FUNCTION private.novex_viewer_can_stream_title(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.novex_viewer_can_stream_title(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.novex_viewer_can_stream_title(p_title_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = pg_catalog, public, private, auth
+AS $$
+  SELECT private.novex_viewer_can_stream_title(p_title_id);
 $$;
 
 REVOKE ALL ON FUNCTION public.novex_viewer_can_stream_title(uuid) FROM PUBLIC, anon;
