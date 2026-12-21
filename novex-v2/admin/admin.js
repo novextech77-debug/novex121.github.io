@@ -177,7 +177,11 @@ async function selectTMDB(item){
  }catch(error){status.textContent="Could not load TMDB description and artwork: "+error.message;toast(error.message)}finally{document.querySelectorAll(".tmdb-result").forEach(b=>b.disabled=false)}
 }
 $("tmdbSearchButton").onclick=searchTMDB;$("tmdbSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchTMDB()}});$("add").onclick=()=>$("formPanel").hidden=false;$("close").onclick=()=>$("formPanel").hidden=true;$("search").oninput=renderTitles;if($("minimumRatings"))$("minimumRatings").oninput=renderRatingQueues;if($("refreshOffers"))$("refreshOffers").onclick=load;if($("offerForm"))$("offerForm").onsubmit=async e=>{e.preventDefault();const titleId=$("offerTitle").value,start=$("offerStarts").value,end=$("offerEnds").value,label=$("offerLabel").value.trim();if(!titleId||!start||!end)return toast("Choose a title and both offer dates.");const startsAt=new Date(start+"+02:00"),endsAt=new Date(end+"+02:00");if(!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt)return toast("The end time must be later than the start time.");const title=titles.find(t=>t.id===titleId);if(!title||title.status!=="published")return toast("Only published titles can have a free offer.");$("offerSave").disabled=true;const row={title_id:titleId,label,starts_at:startsAt.toISOString(),ends_at:endsAt.toISOString(),enabled:true,created_by:user.id};const result=await db.from("limited_time_free_offers").upsert(row,{onConflict:"title_id"});$("offerSave").disabled=false;if(result.error)return toast("Offer could not be saved: "+result.error.message);toast("Limited-time free offer saved.");e.currentTarget.reset();$("offerLabel").value="Limited-Time Free";await load()};$("checkUploadStatus").onclick=refreshUploadStatus;if($("analyticsWindow"))$("analyticsWindow").onchange=loadAnalytics;if($("refreshAnalytics"))$("refreshAnalytics").onclick=loadAnalytics;$("uploadTitle").addEventListener("change",populateUploadEpisodes);
-$("episodeTitle").addEventListener("change",renderEpisodeManager);
+$("episodeTitle").addEventListener("change",async()=>{
+ const titleId=$("episodeTitle").value,uploadTitle=$("uploadTitle");
+ if(uploadTitle&&Array.from(uploadTitle.options).some(option=>option.value===titleId))uploadTitle.value=titleId;
+ await renderEpisodeManager();await populateUploadEpisodes();
+});
 $("seasonSelect").addEventListener("change",renderEpisodeManager);
 $("addSeason").addEventListener("click",async()=>{
  const titleId=$("episodeTitle").value,rawNumber=$("seasonNumber").value.trim(),number=Number(rawNumber),name=$("seasonName").value.trim(),description=$("seasonDescription")?.value.trim()||"",yearText=$("seasonYear")?.value.trim()||"",year=yearText?Number(yearText):null;
@@ -191,11 +195,13 @@ $("addSeason").addEventListener("click",async()=>{
  finally{button.disabled=false}
 });
 $("addEpisode").addEventListener("click",async()=>{
- const seasonId=$("seasonSelect").value,number=Number($("episodeNumber").value),name=$("episodeName").value.trim(),description=$("episodeDescription").value.trim(),runtimeText=$("episodeRuntime").value.trim(),runtime=runtimeText?Number(runtimeText):null;
- if(!seasonId||!Number.isInteger(number)||number<1||!name)return toast("Choose a season and enter an episode number and title.");
+ const titleId=$("episodeTitle").value,seasonId=$("seasonSelect").value,number=Number($("episodeNumber").value),name=$("episodeName").value.trim(),description=$("episodeDescription").value.trim(),runtimeText=$("episodeRuntime").value.trim(),runtime=runtimeText?Number(runtimeText):null;
+ if(!titleId||!seasonId||!Number.isInteger(number)||number<1||!name)return toast("Choose a series and season, then enter an episode number and title.");
  if(runtime!==null&&(!Number.isFinite(runtime)||runtime<=0||runtime>600))return toast("Runtime must be between 1 and 600 minutes.");
  const button=$("addEpisode");button.disabled=true;
  try{
+  const parent=await db.from("seasons").select("id,title_id").eq("id",seasonId).eq("title_id",titleId).maybeSingle();
+  if(parent.error)throw parent.error;if(!parent.data)throw new Error("The selected season does not belong to this series. Refresh the season list and try again.");
   const row={season_id:seasonId,episode_number:number,title:name,description:description||null,runtime_seconds:runtime===null?null:Math.round(runtime*60)};
   const result=await db.from("episodes").insert(row).select("id").single();if(result.error)throw result.error;
   $("episodeNumber").value="";$("episodeName").value="";$("episodeDescription").value="";$("episodeRuntime").value="";
