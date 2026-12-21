@@ -473,7 +473,13 @@ async function requireAdmin(request, env) {
   const profileRes = await sb(env, "/rest/v1/profiles?select=role&id=eq." + auth.user.id, {}, auth.token);
   if (!profileRes.ok) return { error: json({ error: "Unable to verify administrator access" }, 502) };
   const profile = (await profileRes.json())[0];
-  if (profile?.role !== "admin") return { error: json({ error: "Only administrators can permanently delete movies" }, 403) };
+  if (profile?.role === "admin") return { auth };
+  const teamRes = await sb(env, "/rest/v1/novex_team_members?select=role,is_active&user_id=eq." + auth.user.id + "&is_active=eq.true", {}, auth.token);
+  if (!teamRes.ok) return { error: json({ error: "Unable to verify administrator team access" }, 502) };
+  const team = await teamRes.json();
+  if (!team.some(row => row.is_active && ["admin", "super_admin"].includes(row.role))) {
+    return { error: json({ error: "Only administrators can permanently delete movies" }, 403) };
+  }
   return { auth };
 }
 async function deleteMovie(env, auth, titleId) {
