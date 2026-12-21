@@ -77,7 +77,8 @@ async function openPlayer(item){
   try{await requestPlayback(item)}catch(error){$("watchStatus").textContent=error.message}
  }
 }
-$("downloadSelectedEpisode").addEventListener("click",()=>{const episodeId=$("watchEpisode").value;if(!activeTitle||!episodeId)return;requestMovieDownload(activeTitle,$("downloadSelectedEpisode"),episodeId)});\n$("playSelectedEpisode").addEventListener("click",async()=>{
+$("downloadSelectedEpisode").addEventListener("click",()=>{const episodeId=$("watchEpisode").value;if(!activeTitle||!episodeId)return;requestMovieDownload(activeTitle,$("downloadSelectedEpisode"),episodeId)});
+$("playSelectedEpisode").addEventListener("click",async()=>{
  const episodeId=$("watchEpisode").value;
  if(!activeTitle||!episodeId)return;
  try{await requestPlayback(activeTitle,episodeId)}catch(error){$("watchStatus").textContent=error.message}
