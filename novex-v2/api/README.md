@@ -71,8 +71,8 @@ The database table `public.playback_sessions` is RLS-enabled and has no grants f
 ### Required secret and deployment
 
 1. Deploy `analytics-worker.js` as `novex-stream-analytics-api` with non-secret variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
-2. In **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**, add `SUPABASE_SERVICE_ROLE_KEY` as a **Secret**. Use the legacy service_role key from Supabase server-side API keys. Never put it in GitHub, browser code, or ChatGPT.
+2. In **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**, add `SUPABASE_SECRET_KEY` as a **Secret**. Create a new Supabase **secret API key** (`sb_secret_…`) under **Project Settings → API Keys** and use that value. The Worker sends it only in the `apikey` header; it is never exposed to viewers. Never put it in GitHub, browser code, or ChatGPT.
 3. Check `/health`; it should report `configured: true`.
 4. The admin dashboard's Viewer analytics page is configured to call this Worker.
 
-The Worker deployment is complete. The analytics pipeline is not end-to-end active until `SUPABASE_SERVICE_ROLE_KEY` is added as a Worker secret and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
+The Worker deployment is complete. The analytics pipeline is not end-to-end active until `SUPABASE_SECRET_KEY` is added as a Worker secret and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
