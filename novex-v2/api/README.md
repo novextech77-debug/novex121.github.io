@@ -77,3 +77,12 @@ The 2.0 admin draft form can search TMDB through the existing server-side proxy 
 The proxy source is `tmdb-worker.js`. Deploy this source to the existing `novex-tmdb-proxy` Worker while retaining its existing `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` secret binding. Its CORS allow-list covers the GitHub Pages origin, the Novex Pages origin and Pages preview subdomains. The browser calls `https://novex-tmdb-proxy.novextech77.workers.dev`.
 
 **Important:** TMDB data is metadata and artwork only; it is not a source of movie files or streaming permission. Selecting a TMDB result creates only a draft record. A title must still have reviewed, verified Zambia streaming rights and a ready Cloudflare Stream asset before the existing playback authorization route will issue a signed playback token. A free/limited-time offer must never bypass those checks.
+
+
+## Limited-Time Free offers
+
+The `public.limited_time_free_offers` table stores one offer per title with a label, enabled flag, and start/end timestamps. Row-level security allows the public to read only currently active offers; administrators and active content managers can schedule, update, pause, and view all offers. The admin dashboard interprets entered dates as Africa/Lusaka (UTC+02:00).
+
+The viewer dashboard reads active offer rows with the publishable Supabase key and labels eligible catalogue cards. The media Worker independently rechecks the active offer at playback-token issuance. A live offer can temporarily bypass the Premium entitlement requirement, but it never bypasses the published-title check, verified Zambia streaming-rights RPC, episode ownership check, ready primary Cloudflare Stream asset check, or Zambia-only signed playback restrictions. Offer expiry is enforced by the backend clock; no scheduled cron job is needed.
+
+The 2.0 media Worker code was deployed to the separate `novex-stream-media-api` Worker using the content-only upload endpoint, preserving its existing bindings and secret values. The shared `novex-stream-api` viewer Worker was not deployed or modified in Cloudflare; the 2.0 dashboard reads active offer metadata directly from Supabase so the live viewer API remains untouched.
