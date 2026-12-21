@@ -23,3 +23,8 @@ as $function$
         and tm.role = any(required_roles)
     );
 $function$;
+
+drop policy if exists "Admins can delete titles" on public.titles;
+create policy "Admins can delete titles"
+on public.titles for delete to authenticated
+using (private.has_novex_team_role(array['admin'::text, 'super_admin'::text]));
