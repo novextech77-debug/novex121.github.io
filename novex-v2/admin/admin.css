@@ -7,3 +7,6 @@
 
 /* TMDB metadata lookup */
 .tmdb-import{margin:0 0 18px;padding:14px;background:var(--surface, #f7f8fa)}.tmdb-results{display:grid;gap:8px;margin-top:12px}.tmdb-result{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.tmdb-result img{width:42px;height:62px;object-fit:cover;border-radius:6px;background:#ddd}.tmdb-result span{display:block}.tmdb-result small{display:block;opacity:.7}
+
+/* Limited-Time Free promotion management */
+#offersPage .notice{margin-bottom:18px}#offerForm .fields{margin-bottom:14px}.offer-toggle{white-space:nowrap}
