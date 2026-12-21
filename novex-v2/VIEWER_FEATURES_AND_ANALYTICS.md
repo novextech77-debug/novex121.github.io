@@ -51,7 +51,7 @@ These requirements are part of the 2.0 development scope. Production `main` rema
 - Added a private `playback_sessions` table with RLS enabled and no `anon` or `authenticated` grants; only the server `service_role` can access it.
 - Deployed `novex-stream-analytics-api` from `novex-v2/api/analytics-worker.js`, with authenticated session creation, owner-only server-timed heartbeats, and a role-checked aggregate analytics endpoint.
 - Added an admin Viewer analytics page for 24-hour, 7-day, 30-day and all-time windows, including title/episode breakdowns.
-- Analytics Worker deployment is complete. Its server-only `SUPABASE_SERVICE_ROLE_KEY` secret and viewer-player heartbeat integration are still pending; counts are not yet live or production-authoritative.
+- The Cloudflare Stream API token is now present as a secret binding on the media Worker (verified by secret name/type only; its value remains private). A real upload still needs end-to-end testing with an authorized Studio account and an active verified Zambia licence. The analytics Worker is deployed, but its server-only `SUPABASE_SECRET_KEY` secret and viewer-player heartbeat integration are still pending; counts are not yet live or production-authoritative.
 
 ## Acceptance criteria
 
