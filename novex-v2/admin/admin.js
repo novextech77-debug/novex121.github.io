@@ -223,8 +223,8 @@ $("importTMDBEpisodes").addEventListener("click",importTMDBEpisodes);
 $("episodeTitle").addEventListener("change",renderEpisodeManager);
 $("seasonSelect").addEventListener("change",renderEpisodeManager);
 $("addSeason").addEventListener("click",async()=>{
- const titleId=$("episodeTitle").value,number=Number($("seasonNumber").value),name=$("seasonName").value.trim();
- if(!titleId||!Number.isInteger(number)||number<0)return toast("Choose a series and enter a whole season number of 0 or higher.");
+ const titleId=$("episodeTitle").value,rawNumber=$("seasonNumber").value.trim(),number=Number(rawNumber),name=$("seasonName").value.trim();
+ if(!titleId||!rawNumber||!Number.isInteger(number)||number<0)return toast("Choose a series and enter a whole season number of 0 or higher.");
  const button=$("addSeason");button.disabled=true;
  try{
   const result=await db.from("seasons").insert({title_id:titleId,season_number:number,name:name||null});
