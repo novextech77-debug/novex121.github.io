@@ -53,3 +53,26 @@ The account ID is already configured as a non-secret Worker variable. The Supaba
 ## Security note
 
 Supabase RLS remains the database authorization layer. The media Worker checks the JWT through Supabase Auth and uses the user's JWT for database writes; it does not use a service-role key. The project migration also revokes table-level privileges that bypass RLS from the existing public tables. Default-privilege changes could not be applied by the current database migration role, so future table migrations must include the same explicit privilege revocation.
+
+## Private playback analytics Worker
+
+A separate Worker source now exists at `analytics-worker.js`. It is intended to deploy as:
+
+- Worker name: `novex-stream-analytics-api`
+- URL: `https://novex-stream-analytics-api.novextech77.workers.dev`
+- Routes:
+  - `POST /v1/playback/sessions` — authenticated viewer starts a session for a published title with a ready primary asset.
+  - `POST /v1/playback/sessions/{sessionId}/heartbeat` — owner-only heartbeat; elapsed watch time is capped using server time and duplicate sequence numbers are rejected.
+  - `GET /v1/admin/analytics?window=24h|7d|30d|all` — role-checked aggregate analytics for admins and active content managers.
+  - `GET /health` — service configuration status.
+
+The database table `public.playback_sessions` is RLS-enabled and has no grants for `anon` or `authenticated`; only `service_role` can access it. The Worker validates viewer JWTs through Supabase Auth, validates that a title is published and a ready primary video asset exists, and uses the server-only Supabase service-role key for analytics writes/reads. The admin route re-checks the viewer's role and returns aggregates only; it does not return viewer identities.
+
+### Required secret and deployment
+
+1. Deploy `analytics-worker.js` as `novex-stream-analytics-api` with non-secret variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
+2. In **Workers & Pages → novex-stream-analytics-api → Settings → Variables and Secrets**, add `SUPABASE_SERVICE_ROLE_KEY` as a **Secret**. Use the legacy service_role key from Supabase server-side API keys. Never put it in GitHub, browser code, or ChatGPT.
+3. Check `/health`; it should report `configured: true`.
+4. The admin dashboard's Viewer analytics page is configured to call this Worker.
+
+The analytics pipeline is not end-to-end active until the Worker is deployed, the secret is set, and the viewer player is wired to call session start and heartbeat endpoints. It currently validates published titles and ready media assets, but the full playback URL/entitlement gate still needs to be connected before production counting is treated as authoritative.
