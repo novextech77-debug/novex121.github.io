@@ -51,10 +51,7 @@ replace this workaround after the project is upgraded to a plan that includes it
 
 ## Current integration status
 
-This adapter is a reusable building block, not a completed UI integration.
-The connected repository currently contains the older single-page Novex site
-and no registration/login forms. Build the 2.0 auth screens against this
-adapter before connecting it to the public site.
+The 2.0 branch now contains a responsive sign-in/sign-up/recovery screen at `novex-v2/auth/` and a viewer dashboard at `novex-v2/`. Successful sign-in redirects to the dashboard. The dashboard reads published titles from `/v1/catalog` and loads the signed-in viewer's watchlist, favourites and progress from the protected API routes. Poster artwork and playback are intentionally not fabricated: the catalogue currently has no published titles, and media delivery/player integration is a later milestone. These files remain isolated on `novex-stream-2.0-development`; they are not deployed to the production site.
 
 
 ## Supabase dashboard settings required before testing
