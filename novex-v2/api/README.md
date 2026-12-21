@@ -72,7 +72,7 @@ The analytics Worker uses the configured secret to read private aggregates and a
 
 ## TMDB metadata integration
 
-The 2.0 admin draft form can search TMDB through the existing server-side proxy and import a selected movie or TV record's title, year, overview, original language, TMDB ID, poster path, backdrop path and TMDB vote average. Season management supports TMDB season 0 (specials), season and episode editing, per-episode main-video readiness, and safe deletion guards for records with linked assets. The viewer catalogue uses the imported poster path for artwork. TMDB credentials remain in the Cloudflare Worker secret binding; they are never sent to browser code.
+The 2.0 admin draft form can search TMDB through the existing server-side proxy and import a selected movie or TV record's title, year, overview, original language, TMDB ID, poster path, backdrop path and TMDB vote average. Novex Studio manages seasons and episodes manually. TMDB is used only to supply title descriptions and artwork; it never creates, numbers, or imports seasons or episodes. Studio lists uploaded video assets and provides administrator-only individual and bulk deletion, including Cloudflare Stream files and upload records. The viewer catalogue uses the imported poster path for artwork. TMDB credentials remain in the Cloudflare Worker secret binding; they are never sent to browser code.
 
 The proxy source is `tmdb-worker.js`. Deploy this source to the existing `novex-tmdb-proxy` Worker while retaining its existing `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` secret binding. Its CORS allow-list covers the GitHub Pages origin, the Novex Pages origin and Pages preview subdomains. The browser calls `https://novex-tmdb-proxy.novextech77.workers.dev`.
 
@@ -91,3 +91,10 @@ The 2.0 media Worker code was deployed to the separate `novex-stream-media-api` 
 ## Movie downloads (development branch)
 
 The media Worker exposes `POST /v1/downloads/prepare`. It is viewer-authenticated and permits movies only. It checks published status, a verified active Zambia (`ZM`) licence with both `streaming_allowed` and `download_allowed`, Premium entitlement where applicable, and a ready primary Cloudflare Stream asset. The Worker enables the Stream MP4 download if needed, reports preparation progress, and issues a 30-minute signed token with `downloadable: true` and a Zambia-only access rule. The viewer starts a browser/device download and keeps a local request history; the browser saves the file to the device Downloads location. The local list is not proof that the file completed. MP4 files are ordinary copies and cannot be remotely revoked after the viewer saves them, so only grant this permission when the underlying agreement explicitly allows offline copies. Downloads are billed as Stream delivery minutes.
+
+
+## Novex-controlled seasons, episodes and video deletion
+
+- Seasons and episodes are created, numbered, edited and deleted by Novex team members in Studio. TMDB cannot import or create either.
+- TMDB selection may populate only the description, poster and backdrop. Title name, content type, release year, genre, language, rating, runtime, seasons and episodes remain manually entered and managed by Novex.
+- Administrators can delete an individual uploaded video or clear all uploaded video assets. The media Worker removes the associated Cloudflare Stream video, Novex upload-job row and video-asset row. This does not delete title records, season/episode metadata or rights declarations.
