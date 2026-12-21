@@ -5,7 +5,7 @@ const corsHeaders = (origin) => ({
   "Access-Control-Max-Age": "86400",
   "Vary": "Origin"
 });
-const allowedOrigins = new Set(["https://novex-stream.pages.dev","https://novextech77-debug.github.io","http://localhost:5173","http://localhost:3000"]);
+const allowedOrigins = new Set(["https://novex-stream.pages.dev","https://novex-stream-2.pages.dev","https://novextech77-debug.github.io","http://localhost:5173","http://localhost:3000"]);
 const json = (data,status=200,headers={}) => new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...headers}});
 const isUuid = value => typeof value==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 async function supabaseRequest(env,path,options={},token) {
