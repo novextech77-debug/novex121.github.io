@@ -100,7 +100,7 @@ async function hasCreatorDistributionDeclaration(env, titleId, token) {
   );
 }
 async function titleForUpload(env, titleId, token) {
-  const response = await sb(env, "/rest/v1/titles?select=id,title,status&id=eq." + titleId, {}, token);
+  const response = await sb(env, "/rest/v1/titles?select=id,title,status,content_type&id=eq." + titleId, {}, token);
   if (!response.ok) return null;
   const rows = await response.json();
   return rows[0] || null;
@@ -127,6 +127,9 @@ async function createUpload(request, env, auth) {
   }
   const title = await titleForUpload(env, body.title_id, auth.token);
   if (!title) return json({ error: "Title not found or not accessible to this account" }, 404);
+  const episodic = ["series", "anime"].includes(title.content_type);
+  if (episodic && assetKind === "main" && !body.episode_id) return json({ error: "Choose an episode before uploading a series or anime main video." }, 400);
+  if (!episodic && body.episode_id) return json({ error: "Only series and anime videos can be attached to an episode." }, 400);
   if (!await hasCreatorDistributionDeclaration(env, body.title_id, auth.token)) {
     return json({ error: "Upload blocked: this title needs an active, verified creator distribution declaration." }, 409);
   }
