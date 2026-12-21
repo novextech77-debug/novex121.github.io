@@ -42,7 +42,9 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
  const seasons=await db.from("seasons").select("id,season_number,name,description,release_year").eq("title_id",titleId).order("season_number");
  if(seasons.error){$("episodeList").textContent="Could not load seasons: "+seasons.error.message;return}
  const seasonRows=seasons.data||[],oldSeason=seasonSelect.value;
- seasonSelect.innerHTML=seasonRows.length?seasonRows.map(x=>"<option value='"+esc(x.id)+"'>"+(x.season_number===0?"Specials":"Season "+x.season_number)+(x.name?" · "+esc(x.name):"")+"</option>").join(""):"<option value=''>No seasons yet</option>";
+ seasonSelect.innerHTML=seasonRows.length?"<option value=''>Choose a season…</option>"+seasonRows.map(x=>"<option value='"+esc(x.id)+"'>"+(x.season_number===0?"Specials":"Season "+x.season_number)+(x.name?" · "+esc(x.name):"")+"</option>").join(""):"<option value=''>No seasons yet</option>";
+ seasonSelect.disabled=!seasonRows.length;
+ const firstSeasonPrompt=$("firstSeasonPrompt");if(firstSeasonPrompt)firstSeasonPrompt.hidden=seasonRows.length>0;
  if(seasonRows.some(x=>x.id===oldSeason))seasonSelect.value=oldSeason;
  const seasonId=seasonSelect.value;
  if(!seasonId){
@@ -185,6 +187,18 @@ $("episodeTitle").addEventListener("change",async()=>{
  await renderEpisodeManager();await populateUploadEpisodes();
 });
 $("seasonSelect").addEventListener("change",renderEpisodeManager);
+$("createFirstSeason")?.addEventListener("click",async()=>{
+ const titleId=$("episodeTitle").value;if(!titleId)return toast("Choose a series first.");
+ const button=$("createFirstSeason");button.disabled=true;
+ try{
+  const result=await db.from("seasons").insert({title_id:titleId,season_number:1,name:null,description:null,release_year:null}).select("id").single();
+  if(result.error)throw result.error;
+  await renderEpisodeManager();$("seasonSelect").value=result.data.id;await renderEpisodeManager();
+  toast("Season 1 created and selected. You can now add the episode.");
+ }catch(error){
+  toast(error.message?.includes("seasons_title_id_season_number_key")?"Season 1 already exists. Refresh the season list.":"Could not create Season 1: "+error.message);
+ }finally{button.disabled=false}
+});
 $("addSeason").addEventListener("click",async()=>{
  const titleId=$("episodeTitle").value,rawNumber=$("seasonNumber").value.trim(),number=Number(rawNumber),name=$("seasonName").value.trim(),description=$("seasonDescription")?.value.trim()||"",yearText=$("seasonYear")?.value.trim()||"",year=yearText?Number(yearText):null;
  if(!titleId||!rawNumber||!Number.isInteger(number)||number<0)return toast("Choose a series and enter a whole season number of 0 or higher.");if(year!==null&&(!Number.isInteger(year)||year<1888||year>2100))return toast("Enter a valid season release year.");
