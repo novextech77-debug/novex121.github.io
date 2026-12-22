@@ -106,8 +106,12 @@ async function requestPlayback(item,episodeId=null){
  const payload=await response.json().catch(()=>({}));
  if(!response.ok)throw Error(payload.error||"Secure playback could not be started.");
  activeAnalyticsSession=payload.analytics_session_id||null;analyticsAccessToken=data.session.access_token;analyticsSequence=0;activeCaptionMetadata=Array.isArray(payload.captions)?payload.captions:[];
- const video=$("watchVideo"),manifest=payload.playback?.hls;
- if(!manifest)throw Error("The secure stream did not return an HLS manifest.");
+ const video=$("watchVideo"),manifest=payload.playback?.hls,direct=payload.playback?.mp4;
+ if(direct){
+  resetSubtitleControls();$("watchStatus").textContent="Secure original MP4 ready. Adaptive quality selection is not available for this file.";
+  video.src=direct;
+ }else{
+ if(!manifest)throw Error("The secure stream did not return a playable video source.");
  $("watchStatus").textContent="Secure stream ready. Loading adaptive video…";
  resetSubtitleControls();
  if(video.canPlayType("application/vnd.apple.mpegurl")){
@@ -134,6 +138,7 @@ async function requestPlayback(item,episodeId=null){
   activeHls.on(Hls.Events.ERROR,(_event,data)=>{
    if(data.fatal)$("watchStatus").textContent="Stream playback error. Please close the player and try again.";
   });
+ }
  }
  video.onloadedmetadata=()=>{const saved=progressRecords.find(x=>x.title_id===item.id&&(x.episode_id||null)===(episodeId||null)&&!x.completed);if(saved&&Number(saved.position_seconds)>10&&Number(saved.position_seconds)<(video.duration||Infinity)-5){video.currentTime=Number(saved.position_seconds);$("watchStatus").textContent="Resuming from "+Math.floor(saved.position_seconds/60)+"m "+(saved.position_seconds%60)+"s."}else $("watchStatus").textContent=activeAnalyticsSession?"Secure adaptive playback ready. Viewer analytics is active.":"Secure adaptive playback ready. Analytics session tracking is awaiting media-worker secret setup."};
  video.onplay=()=>{if(activeAnalyticsSession&&!heartbeatTimer){heartbeatTimer=setInterval(()=>{if(!video.paused)sendAnalyticsHeartbeat(true)},15000)}};
