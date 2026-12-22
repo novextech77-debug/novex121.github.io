@@ -391,6 +391,8 @@ $("startBulkUpload").onclick=async()=>{
    completed++;state.textContent="Uploaded · processing";task.row.classList.remove("is-uploading");task.row.classList.add("is-complete");
   }catch(error){
    failed++;state.textContent="Failed · "+error.message;task.row.classList.remove("is-uploading");task.row.classList.add("is-failed");
+   for(let pending=i+1;pending<tasks.length;pending++){const pendingState=tasks[pending].row.querySelector(".bulk-file-state");pendingState.textContent="Waiting · resume current file first";}
+   break;
   }
  }
  button.disabled=false;button.textContent="Upload all episodes";
