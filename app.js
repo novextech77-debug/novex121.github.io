@@ -1179,7 +1179,7 @@
                     "none";
             }
 
-            playMovie(id);
+            await playMovie();
         }
     }
 
@@ -1235,126 +1235,185 @@
     }
 
     async function loadTVDetails(id) {
-        if (tvControls) {
-            tvControls.style.display = "flex";
+        const client = window.novexSupabaseClient;
+        const list = $("watchEpisodeList");
+        const seasonPicker = $("watchSeasonSelect");
+        if (!client) throw new Error("Novex playback service is not available.");
+        if (list) list.innerHTML = '<p class="watch-empty">Checking your account…</p>';
+        const { data: sessionData } = await client.auth.getSession();
+        if (!sessionData?.session) {
+            if (list) list.innerHTML = '<p class="watch-empty">Sign in to watch licensed Novex episodes.</p>';
+            throw new Error("Sign in to watch. Please open your Novex account and sign in first.");
         }
 
-        if (seasonSelect) {
-            seasonSelect.innerHTML =
-                "<option>Loading...</option>";
+        let titleRow = null;
+        const numericId = Number(id);
+        if (Number.isFinite(numericId) && numericId > 0) {
+            const byTmdb = await client.from("titles").select("id,title,content_type,is_premium")
+                .eq("tmdb_id", numericId).eq("status", "published").maybeSingle();
+            if (!byTmdb.error) titleRow = byTmdb.data;
+        }
+        if (!titleRow) {
+            const byName = await client.from("titles").select("id,title,content_type,is_premium")
+                .ilike("title", currentMedia.title).eq("status", "published").limit(1).maybeSingle();
+            if (!byName.error) titleRow = byName.data;
+        }
+        if (!titleRow) {
+            if (list) list.innerHTML = '<p class="watch-empty">This series is not yet available in the Novex licensed catalogue.</p>';
+            throw new Error("This series is not yet available in the Novex catalogue.");
         }
 
-        if (episodeSelect) {
-            episodeSelect.innerHTML =
-                "<option>Loading...</option>";
+        const { data: seasons, error: seasonError } = await client.from("seasons")
+            .select("id,season_number,name").eq("title_id", titleRow.id).order("season_number");
+        if (seasonError) throw seasonError;
+        const usableSeasons = seasons || [];
+        if (!usableSeasons.length) {
+            if (list) list.innerHTML = '<p class="watch-empty">No seasons have been added to this series yet.</p>';
+            throw new Error("No episodes have been added to this series yet.");
         }
+        const seasonIds = usableSeasons.map(s => s.id);
+        const { data: episodes, error: episodeError } = await client.from("episodes")
+            .select("id,season_id,episode_number,title,description,runtime_seconds,release_date")
+            .in("season_id", seasonIds).order("episode_number");
+        if (episodeError) throw episodeError;
+        const { data: assets, error: assetError } = await client.from("video_assets")
+            .select("id,episode_id,provider,provider_video_id,processing_status,is_primary")
+            .eq("title_id", titleRow.id).eq("processing_status", "ready").eq("is_primary", true);
+        if (assetError) throw assetError;
 
+        currentMedia.dbTitleId = titleRow.id;
+        currentMedia.dbEpisodes = (episodes || []).map(ep => Object.assign({}, ep, {
+            season_number: Number((usableSeasons.find(s => s.id === ep.season_id) || {}).season_number || 1),
+            asset: (assets || []).find(a => a.episode_id === ep.id) || null
+        }));
+        currentMedia.seasonsData = usableSeasons.map(s => ({
+            id:s.id, season_number:Number(s.season_number), name:s.name || ("Season " + s.season_number),
+            episode_count:currentMedia.dbEpisodes.filter(ep => ep.season_id === s.id).length
+        }));
+        currentMedia.currentSeason = currentMedia.seasonsData[0].season_number;
+        currentMedia.currentEpisode = 1;
+
+        if (seasonPicker) {
+            seasonPicker.innerHTML = currentMedia.seasonsData.map(s =>
+                '<option value="' + s.season_number + '">' + escapeHtml(s.name) + '</option>'
+            ).join("");
+            seasonPicker.value = String(currentMedia.currentSeason);
+            seasonPicker.onchange = function() {
+                currentMedia.currentSeason = Number(seasonPicker.value);
+                const first = currentMedia.dbEpisodes.find(ep => ep.season_number === currentMedia.currentSeason);
+                renderPlayerEpisodes();
+                if (first) playStreamEpisode(first);
+                updatePlayerHeader();
+            };
+        }
+        const saved = await getSavedContinueItem(currentMedia.id, "tv");
+        if (saved) {
+            const savedSeason = Number(saved.season || 0), savedEpisode = Number(saved.episode || 0);
+            const match = currentMedia.dbEpisodes.find(ep => ep.season_number === savedSeason && ep.episode_number === savedEpisode);
+            if (match) currentMedia.currentSeason = savedSeason;
+        }
+        if (seasonPicker) seasonPicker.value = String(currentMedia.currentSeason);
+        renderPlayerEpisodes();
+        const savedEp = saved ? currentMedia.dbEpisodes.find(ep => ep.season_number === Number(saved.season) && ep.episode_number === Number(saved.episode)) : null;
+        const firstPlayable = savedEp?.asset ? savedEp : currentMedia.dbEpisodes.find(ep => ep.season_number === currentMedia.currentSeason && ep.asset);
+        if (firstPlayable) await playStreamEpisode(firstPlayable);
+        else if (list) list.innerHTML = '<p class="watch-empty">Episodes are listed here as they are added. No processed video is available in this season yet.</p>';
+    }
+
+    function renderPlayerEpisodes() {
+        const list = $("watchEpisodeList");
+        if (!list) return;
+        const rows = (currentMedia.dbEpisodes || []).filter(ep => ep.season_number === Number(currentMedia.currentSeason));
+        if (!rows.length) { list.innerHTML = '<p class="watch-empty">No episodes in this season yet.</p>'; return; }
+        list.innerHTML = rows.map(ep => {
+            const active = currentMedia.currentEpisodeId === ep.id;
+            const available = Boolean(ep.asset);
+            const title = ep.title && ep.title !== "." ? ep.title : ("Episode " + ep.episode_number);
+            return '<button type="button" class="watch-episode' + (active ? ' is-active' : '') + '" data-episode-id="' + ep.id + '"' + (!available ? ' disabled' : '') + '>' +
+                '<span class="watch-episode-number">' + ep.episode_number + '</span>' +
+                '<span class="watch-episode-copy"><strong>' + escapeHtml(title) + '</strong><span>' + escapeHtml(ep.description || (available ? "Ready to watch" : "Coming soon")) + '</span></span>' +
+                '<span class="watch-episode-state">' + (active ? 'PLAYING' : (available ? 'PLAY' : 'SOON')) + '</span></button>';
+        }).join("");
+        list.querySelectorAll("[data-episode-id]").forEach(btn => btn.addEventListener("click", () => {
+            const episode = currentMedia.dbEpisodes.find(ep => ep.id === btn.dataset.episodeId);
+            if (episode) playStreamEpisode(episode);
+        }));
+    }
+
+    async function playStreamEpisode(episode) {
+        const client = window.novexSupabaseClient;
+        const frame = iframe;
+        const loading = $("playerLoading");
+        if (!episode?.asset || !client || !frame) return;
+        currentMedia.currentSeason = episode.season_number;
+        currentMedia.currentEpisode = episode.episode_number;
+        currentMedia.currentEpisodeId = episode.id;
+        if (loading) { loading.hidden = false; loading.textContent = "Preparing secure playback…"; }
+        renderPlayerEpisodes();
+        updatePlayerHeader();
         try {
-            // Time out a stalled TMDB request so the selectors cannot spin forever.
-            const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-            const timeoutId = window.setTimeout(function () {
-                if (controller) controller.abort();
-            }, 8000);
-            let response;
-            try {
-                response = await fetch(
-                    getApiUrl(`tv/${id}`),
-                    controller ? { signal: controller.signal } : {}
-                );
-            } finally {
-                window.clearTimeout(timeoutId);
-            }
-            if (!response.ok) {
-                throw new Error(`TMDB HTTP ${response.status}`);
-            }
-            const data = await response.json();
-
-            let seasons =
-                Array.isArray(data.seasons)
-                    ? data.seasons
-                    : [];
-
-            seasons =
-                seasons.filter(
-                    season =>
-                        season.season_number >= 0
-                );
-
-            if (!seasons.length) {
-                throw new Error("TMDB returned no seasons for this series.");
-            }
-
-            currentMedia.seasonsData = seasons;
-            const firstSeason = seasons.find(s => Number(s.season_number) > 0) || seasons[0];
-            currentMedia.currentSeason = firstSeason ? Number(firstSeason.season_number) : 1;
-            currentMedia.currentEpisode = 1;
-
-            // Populate controls before reading saved progress.
-            populateSeasonDropdown(seasons);
-            if (seasonSelect) seasonSelect.value = String(currentMedia.currentSeason);
-            updateEpisodeDropdown();
-            if (episodeSelect) episodeSelect.value = "1";
-
-            let saved = null;
-            try {
-                saved = await Promise.race([
-                    getSavedContinueItem(currentMedia.id, "tv"),
-                    new Promise(resolve => window.setTimeout(() => resolve(null), 1200))
-                ]);
-            } catch (_) {
-                saved = null;
-            }
-            const savedSeason = saved ? Number(saved.season || 0) : 0;
-            const savedEpisode = saved ? Number(saved.episode || 0) : 0;
-            const seasonNumber = savedSeason > 0 && seasons.some(s => Number(s.season_number) === savedSeason)
-                ? savedSeason : (firstSeason ? firstSeason.season_number : 1);
-            currentMedia.currentSeason = seasonNumber;
-            if (seasonSelect) seasonSelect.value = String(seasonNumber);
-            updateEpisodeDropdown();
-            const seasonMeta = seasons.find(s => Number(s.season_number) === Number(seasonNumber));
-            const maxEpisode = seasonMeta && Number(seasonMeta.episode_count) > 0 ? Number(seasonMeta.episode_count) : 1;
-            const episodeNumber = savedEpisode > 0 && savedEpisode <= maxEpisode ? savedEpisode : 1;
-            currentMedia.currentEpisode = episodeNumber;
-            if (episodeSelect) episodeSelect.value = String(episodeNumber);
+            const { data, error } = await client.functions.invoke("get-stream-playback", {
+                body: { asset_id: episode.asset.id }
+            });
+            if (error || !data?.player_url) throw new Error(data?.error || error?.message || "Secure playback is not configured yet.");
+            frame.src = data.player_url;
+            const label = $("watchEpisodeTitle");
+            const desc = $("watchEpisodeDescription");
+            if (label) label.textContent = "S" + episode.season_number + " · E" + episode.episode_number + " — " + (episode.title && episode.title !== "." ? episode.title : "Episode " + episode.episode_number);
+            if (desc) desc.textContent = episode.description || "Now streaming on Novex.";
+            if (loading) loading.hidden = true;
+            await saveContinueWatching();
+            renderPlayerEpisodes();
             updatePlayerHeader();
-            updatePlayerUrl(seasonNumber, episodeNumber);
         } catch (error) {
-            console.error("TV details error:", error);
-            populateFallbackDropdowns();
-            updatePlayerUrl(1, 1);
-            if (seasonSelect && seasonSelect.options.length === 1 && seasonSelect.options[0].text === "Loading...") {
-                seasonSelect.innerHTML = '<option value="1">Season 1</option>';
-            }
-            if (episodeSelect && episodeSelect.options.length === 1 && episodeSelect.options[0].text === "Loading...") {
-                episodeSelect.innerHTML = Array.from({ length: 24 }, function (_, index) {
-                    return '<option value="' + (index + 1) + '">Episode ' + (index + 1) + '</option>';
-                }).join("");
-            }
+            if (loading) { loading.hidden = false; loading.textContent = error.message || "Playback unavailable."; }
+            console.error("Novex episode playback failed:", error);
         }
+    }
+
+    async function playStreamMovie() {
+        const client = window.novexSupabaseClient;
+        if (!client) throw new Error("Novex playback service is not available.");
+        const { data: sessionData } = await client.auth.getSession();
+        if (!sessionData?.session) throw new Error("Sign in to watch licensed Novex films.");
+        let titleRow = null;
+        const numericId = Number(currentMedia.id);
+        if (Number.isFinite(numericId) && numericId > 0) {
+            const byTmdb = await client.from("titles").select("id,title").eq("tmdb_id",numericId).eq("status","published").maybeSingle();
+            if (!byTmdb.error) titleRow = byTmdb.data;
+        }
+        if (!titleRow) {
+            const byName = await client.from("titles").select("id,title").ilike("title",currentMedia.title).eq("status","published").limit(1).maybeSingle();
+            if (!byName.error) titleRow = byName.data;
+        }
+        if (!titleRow) throw new Error("This film is not yet available in the Novex licensed catalogue.");
+        const {data:assets,error} = await client.from("video_assets").select("id")
+            .eq("title_id",titleRow.id).is("episode_id",null).eq("processing_status","ready").eq("is_primary",true).limit(1);
+        if (error || !assets?.length) throw new Error("This film does not have a processed video yet.");
+        const {data,error:playError} = await client.functions.invoke("get-stream-playback",{body:{asset_id:assets[0].id}});
+        if (playError || !data?.player_url) throw new Error(data?.error || playError?.message || "Secure playback is unavailable.");
+        iframe.src = data.player_url;
+        if ($("watchEpisodeTitle")) $("watchEpisodeTitle").textContent = currentMedia.title;
+        if ($("watchEpisodeDescription")) $("watchEpisodeDescription").textContent = "Now streaming on Novex.";
+        if ($("watchEpisodePanel")) $("watchEpisodePanel").hidden = true;
+        if ($("playerLoading")) $("playerLoading").hidden = true;
     }
 
     function updatePlayerUrl(seasonNumber = 1, episodeNumber = 1) {
-        if (!iframe || !currentMedia || !currentMedia.id) return;
-
-        const id = encodeURIComponent(currentMedia.id);
-        const season = Math.max(1, Number(seasonNumber) || 1);
-        const episode = Math.max(1, Number(episodeNumber) || 1);
-
-        if (currentMedia.type === "tv") {
-            iframe.src = `https://vidsrc.me/embed/tv?tmdb=${id}&season=${season}&episode=${episode}`;
-        } else {
-            iframe.src = `https://vidsrc.me/embed/movie?tmdb=${id}`;
-        }
-
-        updatePlayerHeader();
+        const episode = (currentMedia.dbEpisodes || []).find(ep =>
+            ep.season_number === Number(seasonNumber) && ep.episode_number === Number(episodeNumber));
+        if (episode) playStreamEpisode(episode);
     }
 
-    function playMovie(id) {
+    async function playMovie() {
         if (!iframe) return;
-
-        iframe.src =
-            `https://vidsrc.me/embed/movie?tmdb=${encodeURIComponent(id)}`;
-        updatePlayerHeader();
+        if ($("watchEpisodePanel")) $("watchEpisodePanel").hidden = true;
+        if ($("playerLoading")) { $("playerLoading").hidden = false; $("playerLoading").textContent = "Preparing secure playback…"; }
+        try { await playStreamMovie(); }
+        catch (error) {
+            if ($("playerLoading")) { $("playerLoading").hidden = false; $("playerLoading").textContent = error.message || "Playback unavailable."; }
+            console.error("Novex movie playback failed:", error);
+        }
     }
 
     async function getSavedContinueItem(mediaId, type) {
@@ -1374,35 +1433,42 @@
 
     function updatePlayerNavigation() {
         const prev = $("playerPrevBtn"), next = $("playerNextBtn");
-        if (!prev || !next) return;
-        if (currentMedia.type !== "tv") { prev.disabled = true; next.disabled = true; return; }
-        const seasons = (currentMedia.seasonsData || []).filter(s => Number(s.season_number) > 0);
-        const index = seasons.findIndex(s => Number(s.season_number) === Number(currentMedia.currentSeason));
-        const current = index >= 0 ? seasons[index] : null;
-        const count = current ? Number(current.episode_count || 0) : 0;
-        prev.disabled = currentMedia.currentEpisode <= 1 && index <= 0;
-        next.disabled = count > 0 ? currentMedia.currentEpisode >= count && index >= seasons.length - 1 : false;
+        const watchPrev = $("watchPrevEpisode"), watchNext = $("watchNextEpisode");
+        const ordered = (currentMedia.dbEpisodes || []).filter(ep => ep.asset);
+        const index = ordered.findIndex(ep => ep.id === currentMedia.currentEpisodeId);
+        const canPrev = index > 0, canNext = index >= 0 && index < ordered.length - 1;
+        [prev,watchPrev].forEach(b => { if (b) b.disabled = !canPrev; });
+        [next,watchNext].forEach(b => { if (b) b.disabled = !canNext; });
     }
 
     async function goToPreviousEpisode() {
-        if (currentMedia.type !== "tv") return;
-        if (currentMedia.currentEpisode > 1) { if (episodeSelect) episodeSelect.value = String(--currentMedia.currentEpisode); updatePlayerUrl(currentMedia.currentSeason, currentMedia.currentEpisode); await saveContinueWatching(); updatePlayerHeader(); return; }
-        const seasons = (currentMedia.seasonsData || []).filter(s => Number(s.season_number) > 0);
-        const index = seasons.findIndex(s => Number(s.season_number) === Number(currentMedia.currentSeason));
-        if (index > 0) { const season=seasons[index-1]; currentMedia.currentSeason=Number(season.season_number); updateEpisodeDropdown(); const count=Number(season.episode_count||1); currentMedia.currentEpisode=Math.max(1,count); if(seasonSelect) seasonSelect.value=String(currentMedia.currentSeason); if(episodeSelect) episodeSelect.value=String(currentMedia.currentEpisode); updatePlayerUrl(currentMedia.currentSeason,currentMedia.currentEpisode); await saveContinueWatching(); updatePlayerHeader(); }
+        const ordered = (currentMedia.dbEpisodes || []).filter(ep => ep.asset);
+        const index = ordered.findIndex(ep => ep.id === currentMedia.currentEpisodeId);
+        if (index > 0) {
+            const ep = ordered[index - 1];
+            currentMedia.currentSeason = ep.season_number;
+            if ($("watchSeasonSelect")) $("watchSeasonSelect").value = String(ep.season_number);
+            renderPlayerEpisodes();
+            await playStreamEpisode(ep);
+        }
     }
 
     async function goToNextEpisode() {
-        if (currentMedia.type !== "tv") return;
-        const seasons=(currentMedia.seasonsData||[]).filter(s=>Number(s.season_number)>0);
-        const index=seasons.findIndex(s=>Number(s.season_number)===Number(currentMedia.currentSeason));
-        const current=index>=0?seasons[index]:null, count=current?Number(current.episode_count||0):0;
-        if(count>0 && currentMedia.currentEpisode<count){currentMedia.currentEpisode++;if(episodeSelect)episodeSelect.value=String(currentMedia.currentEpisode);updatePlayerUrl(currentMedia.currentSeason,currentMedia.currentEpisode);await saveContinueWatching();updatePlayerHeader();return;}
-        if(index>=0 && index<seasons.length-1){currentMedia.currentSeason=Number(seasons[index+1].season_number);currentMedia.currentEpisode=1;if(seasonSelect)seasonSelect.value=String(currentMedia.currentSeason);updateEpisodeDropdown();if(episodeSelect)episodeSelect.value="1";updatePlayerUrl(currentMedia.currentSeason,1);await saveContinueWatching();updatePlayerHeader();}
+        const ordered = (currentMedia.dbEpisodes || []).filter(ep => ep.asset);
+        const index = ordered.findIndex(ep => ep.id === currentMedia.currentEpisodeId);
+        if (index >= 0 && index < ordered.length - 1) {
+            const ep = ordered[index + 1];
+            currentMedia.currentSeason = ep.season_number;
+            if ($("watchSeasonSelect")) $("watchSeasonSelect").value = String(ep.season_number);
+            renderPlayerEpisodes();
+            await playStreamEpisode(ep);
+        }
     }
 
     $("playerPrevBtn")?.addEventListener("click", goToPreviousEpisode);
     $("playerNextBtn")?.addEventListener("click", goToNextEpisode);
+    $("watchPrevEpisode")?.addEventListener("click", goToPreviousEpisode);
+    $("watchNextEpisode")?.addEventListener("click", goToNextEpisode);
 
     function closePlayer() {
         if (iframe) {
