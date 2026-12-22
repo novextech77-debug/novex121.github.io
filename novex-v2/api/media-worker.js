@@ -715,6 +715,29 @@ async function deleteAllVideoAssets(env, auth) {
   for (const asset of assets) { const result = await deleteVideoAsset(env, auth, asset.id); if (result.status !== 200) { const detail = await result.json().catch(() => ({})); return json({ error: "Deleted " + deleted + " of " + assets.length + " uploads. " + (detail.error || "The next upload could not be deleted."), deleted_assets: deleted }, 502); } deleted++; }
   return json({ deleted: true, deleted_assets: deleted });
 }
+async function ensureEnglishCaptions(env, videoId) {
+  const base = "https://api.cloudflare.com/client/v4/accounts/" +
+    encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(videoId);
+  const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
+  try {
+    const listResponse = await fetch(base + "/captions", { headers });
+    if (!listResponse.ok) return { language: "en", status: "unavailable", error: "Could not inspect existing captions (" + listResponse.status + ")." };
+    const listPayload = await listResponse.json();
+    if (!listPayload?.success) return { language: "en", status: "unavailable", error: "Cloudflare could not list captions." };
+    const existing = (Array.isArray(listPayload.result) ? listPayload.result : []).find(item => String(item.language || "").toLowerCase() === "en");
+    if (existing) return { language: "en", status: existing.status || "ready", generated: existing.generated === true, label: existing.label || "English" };
+    const generateResponse = await fetch(base + "/captions/en/generate", { method: "POST", headers });
+    const generatePayload = await generateResponse.json().catch(() => ({}));
+    if (!generateResponse.ok || !generatePayload?.success) {
+      const detail = generatePayload?.errors?.map(item => item.message).filter(Boolean).join("; ") || "Caption generation request failed (" + generateResponse.status + ").";
+      return { language: "en", status: "error", error: detail };
+    }
+    const caption = generatePayload.result || {};
+    return { language: "en", status: caption.status || "inprogress", generated: caption.generated === true, label: caption.label || "English (auto-generated)" };
+  } catch (error) {
+    return { language: "en", status: "unavailable", error: error instanceof Error ? error.message : "Caption service unavailable." };
+  }
+}
 async function uploadStatus(env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
@@ -762,13 +785,15 @@ async function uploadStatus(env, auth, jobId) {
   const jobPatch = { status: jobStatus, error_message: failed ? (video.status?.errorReasonText || "Stream processing failed") : null };
   if (!await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token)) return json({ error: "Could not save the latest video processing state." }, 502);
   await updateRow(env, "novex_upload_jobs", job.id, jobPatch, auth.token);
+  const captions = ready ? await ensureEnglishCaptions(env, job.provider_upload_id) : null;
   return json({
     job: { ...job, status: jobStatus, error_message: jobPatch.error_message },
     video: {
       ready_to_stream: ready,
       processing_state: video.status?.state || "unknown",
       duration_seconds: video.duration || null,
-      thumbnail: video.thumbnail || null
+      thumbnail: video.thumbnail || null,
+      captions
     }
   });
 }
