@@ -318,7 +318,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
  try{
   let saved=recovery;
   if(provider==="cloudflare_r2"){
-   if(!/\.mp4$/i.test(file.name))throw new Error("R2 staged uploads currently accept MP4 files only.");
+   if(!/\.mp4$/i.test(file.name))throw new Error("R2 uploads currently accept MP4 files only.");
    if(saved&&(file.name!==saved.fileName||file.size!==saved.fileSize||file.lastModified!==saved.fileLastModified))throw new Error("Select the exact same video file you originally uploaded.");
    if(!saved){
     const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_r2",...(episodeId?{episode_id:episodeId}:{})})});
