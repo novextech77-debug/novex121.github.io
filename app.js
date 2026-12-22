@@ -1129,7 +1129,6 @@
         updatePlayerHeader();
 
         await updateModalActionButtons();
-        await saveContinueWatching();
 
         if (!videoModal) {
             console.error(
@@ -1414,6 +1413,7 @@
         if ($("watchEpisodeDescription")) $("watchEpisodeDescription").textContent = "Now streaming on Novex.";
         if ($("watchEpisodePanel")) $("watchEpisodePanel").hidden = true;
         if ($("playerLoading")) $("playerLoading").hidden = true;
+        await saveContinueWatching();
     }
 
     function updatePlayerUrl(seasonNumber = 1, episodeNumber = 1) {
