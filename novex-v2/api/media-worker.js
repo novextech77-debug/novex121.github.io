@@ -730,7 +730,7 @@ async function deleteTitle(env, auth, titleId) {
 
 async function deleteVideoAsset(env, auth, assetId) {
   if (!isUuid(assetId)) return json({ error: "A valid video asset ID is required" }, 400);
-  const assetRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,title_id&id=eq." + assetId, {}, auth.token);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key,title_id&id=eq." + assetId, {}, auth.token);
   if (!assetRes.ok) return json({ error: "Unable to load the video asset" }, 502);
   const asset = (await assetRes.json())[0]; if (!asset) return json({ error: "Uploaded video asset not found" }, 404);
   if (asset.provider === "cloudflare_stream" && asset.provider_video_id) {
@@ -738,12 +738,17 @@ async function deleteVideoAsset(env, auth, assetId) {
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id), { method: "DELETE", headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN } });
     if (response.status !== 404) { const payload = await response.json().catch(() => ({})); if (!response.ok || payload?.success === false) return json({ error: "Cloudflare Stream could not delete this video. Its Novex record was kept." }, 502); }
   }
+  if (asset.provider === "cloudflare_r2" && asset.provider_object_key) {
+    if (!env.NOVEX_MEDIA) return json({ error: "R2 deletion is not configured; the upload record was kept." }, 503);
+    try { await env.NOVEX_MEDIA.delete(asset.provider_object_key); }
+    catch (error) { console.error(JSON.stringify({ event: "r2_asset_delete_failed", asset_id: assetId, error: error instanceof Error ? error.message : "unknown" })); return json({ error: "R2 could not delete this video. Its Novex record was kept." }, 502); }
+  }
   const jobs = await sb(env, "/rest/v1/novex_upload_jobs?video_asset_id=eq." + assetId, { method: "DELETE", headers: { Prefer: "return=minimal" } }, auth.token);
   if (!jobs.ok) return json({ error: "The video file was removed, but its upload record could not be cleared. Retry this deletion." }, 502);
   const removed = await sb(env, "/rest/v1/video_assets?id=eq." + assetId, { method: "DELETE", headers: { Prefer: "return=representation" } }, auth.token);
   if (!removed.ok) return json({ error: "The video file was removed, but its Novex asset record could not be deleted. Retry this deletion." }, 502);
   const rows = await removed.json().catch(() => []); if (!rows.length) return json({ error: "The asset record was not deleted. Refresh and retry." }, 409);
-  return json({ deleted: true, title_id: asset.title_id, deleted_stream_video: Boolean(asset.provider_video_id) });
+  return json({ deleted: true, title_id: asset.title_id, deleted_stream_video: Boolean(asset.provider_video_id), deleted_r2_object: Boolean(asset.provider_object_key) });
 }
 async function deleteAllVideoAssets(env, auth) {
   const response = await sb(env, "/rest/v1/video_assets?select=id", {}, auth.token); if (!response.ok) return json({ error: "Unable to list uploaded video assets" }, 502);
