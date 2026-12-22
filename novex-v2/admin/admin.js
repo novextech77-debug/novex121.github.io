@@ -381,24 +381,27 @@ $("startBulkUpload").onclick=async()=>{
  if(tasks.some(task=>task.file.size<1||! /\.(mp4|mkv|mov|avi|flv|ts|ps|mxf|lxf|gxf|3gp|webm|mpg|mpeg|qt)$/i.test(task.file.name)))return toast("One or more files are empty or use an unsupported video format.");
  if(new Set(tasks.map(t=>t.episodeId).filter(Boolean)).size!==tasks.filter(t=>t.episodeId).length)return toast("Each file must be assigned to a different episode.");
  const button=$("startBulkUpload");button.disabled=true;button.textContent="Uploading queue…";
- let completed=0,failed=0;
+ let completed=0,failed=0,attempted=0;
+ let savedRecovery=null;try{savedRecovery=JSON.parse(localStorage.getItem("novex_upload_recovery_v1")||"null")}catch{}
  for(let i=0;i<tasks.length;i++){
   const task=tasks[i],state=task.row.querySelector(".bulk-file-state");
-  state.textContent="Uploading…";task.row.classList.add("is-uploading");
+  if(task.row.dataset.status==="uploaded"){completed++;continue}
+  attempted++;state.textContent="Uploading…";task.row.classList.add("is-uploading");
   $("mediaStatus").textContent="Bulk upload "+(i+1)+" of "+tasks.length+": "+task.file.name;
+  const matchesRecovery=savedRecovery&&savedRecovery.fileName===task.file.name&&savedRecovery.fileSize===task.file.size&&savedRecovery.fileLastModified===task.file.lastModified&&savedRecovery.titleId===titleId&&savedRecovery.episodeId===task.episodeId&&savedRecovery.assetKind===assetKind;
   try{
-   await uploadVideoFile(task.file,null,{titleId,assetKind,episodeId:task.episodeId});
-   completed++;state.textContent="Uploaded · processing";task.row.classList.remove("is-uploading");task.row.classList.add("is-complete");
+   await uploadVideoFile(task.file,matchesRecovery?savedRecovery:null,{titleId,assetKind,episodeId:task.episodeId});
+   completed++;task.row.dataset.status="uploaded";state.textContent="Uploaded · processing";task.row.classList.remove("is-uploading","is-failed");task.row.classList.add("is-complete");savedRecovery=null;
   }catch(error){
-   failed++;state.textContent="Failed · "+error.message;task.row.classList.remove("is-uploading");task.row.classList.add("is-failed");
+   failed++;task.row.dataset.status="failed";state.textContent="Failed · "+error.message;task.row.classList.remove("is-uploading");task.row.classList.add("is-failed");
    for(let pending=i+1;pending<tasks.length;pending++){const pendingState=tasks[pending].row.querySelector(".bulk-file-state");pendingState.textContent="Waiting · resume current file first";}
    break;
   }
  }
- button.disabled=false;button.textContent="Upload all episodes";
+ button.disabled=tasks.every(task=>task.row.dataset.status==="uploaded");button.textContent="Upload all episodes";
  $("mediaStatus").textContent="Bulk queue finished: "+completed+" uploaded, "+failed+" failed. Stream encoding continues in the background.";
  toast("Bulk upload finished: "+completed+" uploaded, "+failed+" failed.");
- if(completed)await renderUploadedAssets();
+ if(completed&&attempted)await renderUploadedAssets();
 };
 
 $("resumeUpload").onclick=async()=>{
