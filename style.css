@@ -646,3 +646,5 @@ body {
 @media(max-width:760px){#videoModal{padding:0}#videoModal .modal-content{height:auto;min-height:100vh}#videoModal .novex-player-bar{padding:12px 58px 12px 14px}#videoModal .novex-player-now strong{font-size:14px}#videoModal .modal-actions{display:none}.novex-watch-layout{display:flex;flex-direction:column;padding:0 0 24px;gap:10px}#videoModal .video-container{border-radius:0;min-height:210px;max-height:none}.novex-watch-info{padding:14px;display:block}.novex-watch-info h2{font-size:17px}.watch-episode-actions{margin-top:14px}.watch-episode-actions button{flex:1}.watch-episode-panel{margin:0 12px;max-height:46vh;min-height:260px}.watch-panel-heading{padding:13px}.watch-episode-list{padding:6px}.watch-episode{padding:10px}.novex-watch-layout{padding-bottom:30px}#videoModal .close-btn{top:10px;right:10px;width:34px;height:34px}}
 
 #videoModal #tvControls{display:none!important}
+
+#videoModal .watch-episode-panel[hidden]{display:none!important}
