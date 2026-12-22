@@ -45,3 +45,11 @@
 .bulk-file-state{white-space:nowrap}.bulk-upload-row.is-uploading{border-color:#a66b31}.bulk-upload-row.is-complete{border-color:#286343}.bulk-upload-row.is-complete .bulk-file-state{color:#83d7a7}.bulk-upload-row.is-failed{border-color:#74313b}.bulk-upload-row.is-failed .bulk-file-state{color:#ff929b}
 .bulk-remove{white-space:nowrap}.bulk-actions{margin-top:12px}
 @media(max-width:700px){.bulk-upload-row{grid-template-columns:1fr auto}.bulk-file-info{grid-column:1/-1}.bulk-episode-select{grid-column:1/-1}.bulk-file-state{grid-column:1}.bulk-actions{align-items:flex-start;flex-direction:column}.bulk-actions .primary{width:100%}}
+
+/* Admin account role and dashboard refresh controls */
+.admin-tools{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.role-tag{display:inline-flex;align-items:center;border:1px solid #63303a;background:#24151b;color:#ff9aa2;border-radius:20px;padding:6px 9px;font-size:9px;font-weight:700;letter-spacing:1px;white-space:nowrap}
+.refresh-time{font-size:9px;color:#777;white-space:nowrap}
+#refreshAdmin{white-space:nowrap}
+#refreshAdmin:disabled{opacity:.55;cursor:wait}
+@media(max-width:700px){.admin-tools{gap:6px}.refresh-time{display:none}.role-tag{font-size:8px;padding:5px 7px}#refreshAdmin{padding:7px 9px}}
