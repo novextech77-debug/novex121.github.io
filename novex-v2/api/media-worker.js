@@ -154,9 +154,9 @@ async function createUpload(request, env, auth) {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
-  const provider = body.provider || "cloudflare_stream";
-  if (!["cloudflare_stream","cloudflare_r2"].includes(provider)) return json({ error: "Unsupported media provider." }, 400);
-  if (provider === "cloudflare_r2" && (env.R2_UPLOADS_ENABLED !== "true" || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET)) return json({ error: "R2 uploads are not enabled yet." }, 503);
+  const provider = body.provider || "cloudflare_r2";
+  if (provider !== "cloudflare_r2") return json({ error: "New Novex uploads must use Cloudflare R2." }, 400);
+  if (env.R2_UPLOADS_ENABLED !== "true" || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET) return json({ error: "R2 uploads are not enabled yet." }, 503);
   if (!isUuid(body.title_id)) return json({ error: "A valid title_id is required" }, 400);
   if (body.episode_id != null && !isUuid(body.episode_id)) return json({ error: "Invalid episode_id" }, 400);
   const assetKind = body.asset_kind || "main";
