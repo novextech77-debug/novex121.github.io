@@ -123,8 +123,20 @@ async function requestPlayback(item,episodeId=null){
 async function openPlayer(item){
  await saveWatchProgress(true);activeTitle=null;activeEpisodeId=null;clearVideo();activeTitle=item;
  $("watchTitle").textContent=item.title||"Now playing";
- $("watchDialog").showModal();
+ const typeLabel=item.content_type==="anime"?"ANIME SERIES":item.content_type==="series"?"TV SERIES":item.content_type==="short_film"?"SHORT FILM":"FEATURE FILM";
+ $("playerType").textContent=typeLabel;
+ $("playerFeatureTitle").textContent=item.title||"Now playing";
+ $("playerDescription").textContent=item.description||"Enjoy this title on Novex Stream. Your viewing progress is saved automatically.";
+ $("railTitle").textContent=["series","anime"].includes(item.content_type)?"Episodes & seasons":"Feature presentation";
+ $("railSubtitle").textContent=["series","anime"].includes(item.content_type)?"Choose an episode and continue your series.":"A hand-picked story, ready to stream."; 
+ $("railEyebrow").textContent=["series","anime"].includes(item.content_type)?"EPISODE GUIDE":"NOW SHOWING";
  $("episodeControls").hidden=true;
+ $("movieControls").hidden=["series","anime"].includes(item.content_type);
+ const poster=String(item.tmdb_poster_path||"");
+ const art=item.poster_object_key?MEDIA_API+"/v1/artwork/"+item.id+"/poster?v="+encodeURIComponent(item.poster_object_key):poster.startsWith("/")&&/^\/[A-Za-z0-9_./-]+$/.test(poster)?"https://image.tmdb.org/t/p/w780"+poster:null;
+ $("playerTitleArt").style.backgroundImage=art?'linear-gradient(0deg,#08090d88,#08090d22),url("'+art+'")':"radial-gradient(ellipse at 70% 25%,#82323d 0%,#381922 38%,#15151d 78%)";
+ $("episodeCount").textContent="";
+ $("watchDialog").showModal();
  $("watchStatus").textContent="Preparing playback…";
  if(["series","anime"].includes(item.content_type)){
   $("episodeControls").hidden=false;
@@ -145,7 +157,7 @@ async function openPlayer(item){
     option.textContent="S"+String(season?.season_number||1).padStart(2,"0")+" E"+String(episode.episode_number).padStart(2,"0")+" · "+episode.title;
     select.append(option);
    }
-   if(!select.options.length)throw Error("No episodes have been added yet.");
+   if(!select.options.length)throw Error("No episodes have been added yet.");$("episodeCount").textContent=select.options.length+" EPISODES";
    const resume=progressRecords.find(x=>x.title_id===item.id&&x.episode_id&&!x.completed&&select.querySelector("option[value='"+x.episode_id+"']"));if(resume)select.value=resume.episode_id;
    $("watchStatus").textContent=resume?"Your last episode is selected. Press Play episode to continue from your saved position.":"Choose an episode, then press Play episode.";
   }catch(error){$("watchStatus").textContent=error.message}
