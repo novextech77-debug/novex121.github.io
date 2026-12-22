@@ -1172,7 +1172,7 @@
         if (
             type === "tv"
         ) {
-            await loadTVDetails(id);
+            try { await loadTVDetails(id); } catch (error) { const loading = $("playerLoading"); if (loading) { loading.hidden = false; loading.textContent = error.message || "Series playback unavailable."; } console.warn("Series playback unavailable:", error); }
         } else {
             if (tvControls) {
                 tvControls.style.display =
@@ -1257,6 +1257,14 @@
             const byName = await client.from("titles").select("id,title,content_type,is_premium")
                 .ilike("title", currentMedia.title).eq("status", "published").limit(1).maybeSingle();
             if (!byName.error) titleRow = byName.data;
+        }
+        if (!titleRow) {
+            const searchPart = String(currentMedia.title || "").split(":")[0].trim();
+            if (searchPart.length >= 5) {
+                const byPartialName = await client.from("titles").select("id,title,content_type,is_premium")
+                    .ilike("title", "%" + searchPart + "%").eq("status", "published").limit(1).maybeSingle();
+                if (!byPartialName.error) titleRow = byPartialName.data;
+            }
         }
         if (!titleRow) {
             if (list) list.innerHTML = '<p class="watch-empty">This series is not yet available in the Novex licensed catalogue.</p>';
@@ -1357,6 +1365,10 @@
             });
             if (error || !data?.player_url) throw new Error(data?.error || error?.message || "Secure playback is not configured yet.");
             frame.src = data.player_url;
+            if (!window.novexStreamPlayer && typeof window.Stream === "function") {
+                window.novexStreamPlayer = window.Stream(frame);
+                window.novexStreamPlayer.addEventListener("ended", goToNextEpisode);
+            }
             const label = $("watchEpisodeTitle");
             const desc = $("watchEpisodeDescription");
             if (label) label.textContent = "S" + episode.season_number + " · E" + episode.episode_number + " — " + (episode.title && episode.title !== "." ? episode.title : "Episode " + episode.episode_number);
@@ -1393,6 +1405,10 @@
         const {data,error:playError} = await client.functions.invoke("get-stream-playback",{body:{asset_id:assets[0].id}});
         if (playError || !data?.player_url) throw new Error(data?.error || playError?.message || "Secure playback is unavailable.");
         iframe.src = data.player_url;
+        if (!window.novexStreamPlayer && typeof window.Stream === "function") {
+            window.novexStreamPlayer = window.Stream(iframe);
+            window.novexStreamPlayer.addEventListener("ended", goToNextEpisode);
+        }
         if ($("watchEpisodeTitle")) $("watchEpisodeTitle").textContent = currentMedia.title;
         if ($("watchEpisodeDescription")) $("watchEpisodeDescription").textContent = "Now streaming on Novex.";
         if ($("watchEpisodePanel")) $("watchEpisodePanel").hidden = true;
