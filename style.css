@@ -603,3 +603,44 @@ body {
     display: none !important;
   }
 }
+
+/* NOVEX 2.0 — dedicated series watch experience */
+#videoModal{padding:0;align-items:stretch;overflow:auto;background:#07080c}
+#videoModal .modal-content{width:100%;max-width:none;height:100%;min-height:100vh;border-radius:0;background:#090a0f;overflow:visible;box-shadow:none}
+#videoModal .novex-player-bar{padding:15px 24px;min-height:68px;background:#101117;border-bottom:1px solid #252630;display:flex;justify-content:space-between;align-items:center;gap:16px}
+#videoModal .novex-player-now{display:flex;flex-direction:column;gap:3px;min-width:0}
+#videoModal .novex-player-now strong{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#videoModal .novex-player-kicker{font-size:10px;font-weight:800;letter-spacing:1.7px;color:#ef5366}
+#videoModal .novex-player-nav{display:flex;gap:8px}
+#videoModal .novex-player-nav button,#videoModal .modal-actions button{width:38px;height:38px;border:1px solid #30323d;border-radius:9px;background:#1a1c25;color:#fff;cursor:pointer}
+#videoModal button:disabled{opacity:.35;cursor:not-allowed}
+#videoModal .modal-actions{position:absolute;right:78px;top:15px;display:flex;gap:8px;z-index:30}
+.novex-watch-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;padding:22px 24px 30px;max-width:1700px;margin:0 auto}
+.novex-watch-main{min-width:0}
+#videoModal .video-container{position:relative;width:100%;aspect-ratio:16/9;min-height:220px;max-height:calc(100vh - 190px);background:#000;border-radius:10px;overflow:hidden}
+#videoModal .video-container iframe{width:100%;height:100%;border:0;display:block}
+.player-loading{position:absolute;inset:0;display:grid;place-items:center;background:#050509;color:#fff;font-weight:700}
+.player-loading[hidden]{display:none}
+.novex-watch-info{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:18px 2px}
+.novex-watch-info h2{font-size:20px;margin:4px 0 7px}
+.novex-watch-info p{color:#a5a7b2;font-size:13px;line-height:1.55;max-width:760px}
+.watch-episode-actions{display:flex;gap:8px;flex-shrink:0}
+.watch-episode-actions button{padding:10px 13px;border:1px solid #343641;border-radius:8px;background:#191b23;color:#fff;font-weight:700;cursor:pointer}
+#watchNextEpisode{background:#e50914;border-color:#e50914}
+.watch-episode-panel{background:#11131a;border:1px solid #272a35;border-radius:12px;overflow:hidden;min-height:350px;max-height:calc(100vh - 150px);display:flex;flex-direction:column}
+.watch-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px;border-bottom:1px solid #292b35}
+.watch-panel-heading h2{font-size:18px;margin-top:3px}
+.watch-panel-heading select{max-width:150px;background:#1c1e28;color:#fff;border:1px solid #3a3d49;border-radius:7px;padding:9px}
+.watch-episode-list{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.watch-episode{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#fff;cursor:pointer}
+.watch-episode:hover{background:#1a1c25}
+.watch-episode.is-active{background:rgba(229,9,20,.12);border-color:rgba(229,9,20,.55)}
+.watch-episode-number{width:34px;height:34px;border-radius:7px;background:#252833;display:grid;place-items:center;font-size:12px;font-weight:800;color:#d7d8df}
+.watch-episode-copy{min-width:0}
+.watch-episode-copy strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-episode-copy span{display:block;margin-top:4px;color:#9295a2;font-size:11px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.watch-episode-state{font-size:10px;color:#ef5366;font-weight:800}
+.watch-empty{padding:18px;color:#999;font-size:13px;line-height:1.5}
+#videoModal .close-btn{position:fixed;top:14px;right:18px;width:38px;height:38px;border-radius:9px;background:#1b1d26;border:1px solid #383a45;font-size:25px;line-height:1;z-index:40}
+@media(max-width:1000px){.novex-watch-layout{grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px}.watch-episode-panel{max-height:calc(100vh - 120px)}}
+@media(max-width:760px){#videoModal{padding:0}#videoModal .modal-content{height:auto;min-height:100vh}#videoModal .novex-player-bar{padding:12px 58px 12px 14px}#videoModal .novex-player-now strong{font-size:14px}#videoModal .modal-actions{display:none}.novex-watch-layout{display:flex;flex-direction:column;padding:0 0 24px;gap:10px}#videoModal .video-container{border-radius:0;min-height:210px;max-height:none}.novex-watch-info{padding:14px;display:block}.novex-watch-info h2{font-size:17px}.watch-episode-actions{margin-top:14px}.watch-episode-actions button{flex:1}.watch-episode-panel{margin:0 12px;max-height:46vh;min-height:260px}.watch-panel-heading{padding:13px}.watch-episode-list{padding:6px}.watch-episode{padding:10px}.novex-watch-layout{padding-bottom:30px}#videoModal .close-btn{top:10px;right:10px;width:34px;height:34px}}
