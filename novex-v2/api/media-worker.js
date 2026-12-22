@@ -139,7 +139,7 @@ async function updateRow(env, table, id, values, token) {
 }
 
 const R2_PART_SIZE=50*1024*1024;
-function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_")}
+function b64url(bytes){let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/=/g,"").replace(/\\+/g,"-").replace(/\//g,"_")}
 function unb64url(s){s=String(s||"").replace(/-/g,"+").replace(/_/g,"/");const b=atob(s+"=".repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))}
 async function signingKey(env){if(!env.MEDIA_SIGNING_SECRET||env.MEDIA_SIGNING_SECRET.length<32)throw Error("Media signing secret missing");return crypto.subtle.importKey("raw",new TextEncoder().encode(env.MEDIA_SIGNING_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"])}
 async function signMedia(env,claims){const p=b64url(new TextEncoder().encode(JSON.stringify(claims)));const s=await crypto.subtle.sign("HMAC",await signingKey(env),new TextEncoder().encode(p));return p+"."+b64url(new Uint8Array(s))}
@@ -919,13 +919,13 @@ export default {
         if (access.error) return cors(access.error, origin);
         return cors(await provisionTus(request, env, access.auth, tusMatch[1]), origin);
       }
-      const r2Init = url.pathname.match(/^\\/v1\\/admin\\/uploads\\/([0-9a-f-]{36})\\/r2$/i);
+      const r2Init = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})\/r2$/i);
       if (r2Init && request.method === "POST") { const access = await requireContentTeam(request, env); if (access.error) return cors(access.error, origin); return cors(await provisionR2(request, env, access.auth, r2Init[1]), origin); }
-      const r2Part = url.pathname.match(/^\\/v1\\/admin\\/uploads\\/([0-9a-f-]{36})\\/r2\\/part$/i);
+      const r2Part = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})\/r2\/part$/i);
       if (r2Part && request.method === "PUT") { const access = await requireContentTeam(request, env); if (access.error) return cors(access.error, origin); return cors(await putR2Part(request, env, access.auth, r2Part[1]), origin); }
-      const r2Complete = url.pathname.match(/^\\/v1\\/admin\\/uploads\\/([0-9a-f-]{36})\\/r2\\/complete$/i);
+      const r2Complete = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})\/r2\/complete$/i);
       if (r2Complete && request.method === "POST") { const access = await requireContentTeam(request, env); if (access.error) return cors(access.error, origin); return cors(await completeR2(request, env, access.auth, r2Complete[1]), origin); }
-      const r2Media = url.pathname.match(/^\\/v1\\/media\\/([0-9a-f-]{36})$/i);
+      const r2Media = url.pathname.match(/^\/v1\/media\/([0-9a-f-]{36})$/i);
       if (r2Media && request.method === "GET") return cors(await serveR2(request, env, r2Media[1]), origin);
       const statusMatch = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})$/i);
       if (statusMatch && request.method === "GET") {
