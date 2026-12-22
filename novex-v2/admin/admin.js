@@ -28,11 +28,30 @@ function renderMediaUpload(){
  const old=select.value;
  select.innerHTML=eligible.length?eligible.map(t=>"<option value='"+esc(t.id)+"'>"+esc(t.title)+" ("+esc(t.content_type)+")</option>").join(""):"<option value=''>No titles with an active creator rights declaration</option>";
  if(eligible.some(t=>t.id===old))select.value=old;
- $("uploadSubmit").disabled=eligible.length===0;
- $("uploadRightsHint").textContent=eligible.length?"Rights are verified. For a series/anime, add seasons and episodes below, then select the episode here before uploading its video.":"Verify the title’s rights declaration in Rights & licensing before uploading. Pending declarations cannot be uploaded.";
- populateUploadEpisodes();
+ $("uploadRightsHint").textContent=eligible.length?"Rights are verified. Series and anime use the bulk episode uploader; movies keep the standard single-video uploader.":"Verify the title’s rights declaration in Rights & licensing before uploading. Pending declarations cannot be uploaded.";
+ refreshUploadMode();
  renderUploadedAssets();
 }
+async function refreshUploadMode(){
+ const title=titles.find(t=>t.id===$("uploadTitle").value),episodic=["series","anime"].includes(title?.content_type);
+ $("mediaUploadForm").classList.toggle("episodic-upload-mode",episodic);
+ $("bulkEpisodePanel").hidden=!episodic;
+ $("movieVideoField").hidden=episodic;
+ $("assetKind").hidden=episodic;
+ $("uploadSubmit").hidden=episodic;
+ $("uploadSubmit").disabled=!title||episodic;
+ if(episodic){$("assetKind").value="main";await loadBulkEpisodeOptions();await populateBulkSeasons();renderBulkQueue()}
+}
+async function populateBulkSeasons(){
+ const select=$("bulkSeason"),tools=$("bulkSeasonTools"),titleId=$("uploadTitle").value;if(!select)return;
+ const previous=select.value;const result=await db.from("seasons").select("id,season_number,name").eq("title_id",titleId).order("season_number");
+ if(result.error)throw result.error;
+ const rows=result.data||[];select.innerHTML=rows.length?rows.map(s=>"<option value='"+esc(s.id)+"'>"+(s.season_number===0?"Specials":"Season "+s.season_number)+(s.name?" · "+esc(s.name):"")+"</option>").join(""):"<option value=''>No seasons yet — add one below</option>";
+ if(rows.some(s=>s.id===previous))select.value=previous;
+ tools.hidden=false;
+ $("startBulkUpload").disabled=!bulkFiles.length||!rows.length;
+}
+
 async function renderUploadedAssets(){
  const target=$("uploadedAssets");if(!target)return;target.textContent="Loading uploaded videos…";
  const result=await db.from("video_assets").select("id,title_id,episode_id,asset_kind,processing_status,is_primary,created_at").order("created_at",{ascending:false});if(result.error){target.textContent="Could not load uploads: "+result.error.message;return}
@@ -142,24 +161,9 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
  await populateUploadEpisodes();
 }
 async function populateUploadEpisodes(){
- const wrap=$("uploadEpisodeWrap"),select=$("uploadEpisode"),title=titles.find(t=>t.id===$("uploadTitle").value);
- if(!wrap||!select)return;
- const episodic=["series","anime"].includes(title?.content_type),previous=select.value;wrap.hidden=!episodic;
- if(!episodic){select.innerHTML="<option value=''>Not applicable</option>";return}
- select.innerHTML="<option value=''>Loading episodes…</option>";
- const seasons=await db.from("seasons").select("id,season_number,name").eq("title_id",title.id).order("season_number");
- if(seasons.error){select.innerHTML="<option value=''>Could not load episodes</option>";return}
- const seasonRows=seasons.data||[],ids=seasonRows.map(x=>x.id);
- if(!ids.length){select.innerHTML="<option value=''>Add a season and episode first</option>";return}
- const episodes=await db.from("episodes").select("id,season_id,episode_number,title").in("season_id",ids);
- if(episodes.error){select.innerHTML="<option value=''>Could not load episodes</option>";return}
- const seasonMap=new Map(seasonRows.map(x=>[x.id,x])),sorted=(episodes.data||[]).sort((a,b)=>(seasonMap.get(a.season_id)?.season_number??0)-(seasonMap.get(b.season_id)?.season_number??0)||a.episode_number-b.episode_number);
- select.innerHTML="<option value=''>Choose episode…</option>"+sorted.map(ep=>{
-  const season=seasonMap.get(ep.season_id),label=season?.season_number===0?"S00 Specials":"S"+String(season?.season_number??0).padStart(2,"0");
-  return "<option value='"+esc(ep.id)+"'>"+label+" E"+String(ep.episode_number).padStart(2,"0")+" · "+esc(ep.title)+"</option>";
- }).join("");
- if(sorted.some(ep=>ep.id===previous))select.value=previous;
+ const wrap=$("uploadEpisodeWrap");if(wrap)wrap.hidden=true;
 }
+
 function restoreUploadRecovery(){let saved;try{saved=JSON.parse(localStorage.getItem("novex_upload_recovery_v1")||"null")}catch{}if(!saved)return;activeUploadJobId=saved.jobId;$("resumeUpload").hidden=false;$("checkUploadStatus").hidden=false;$("mediaStatus").textContent="Interrupted upload found: "+saved.fileName+" ("+(saved.fileSize/1024/1024).toFixed(1)+" MB). Select the same file and choose Resume interrupted upload.";startUploadStatusPolling();}
 let uploadStatusPollTimer=null;
 async function refreshUploadStatus(){if(!activeUploadJobId)return null;const{data}=await db.auth.getSession();const token=data.session?.access_token;if(!token)return null;const response=await fetch(MEDIA_API+"/v1/admin/uploads/"+activeUploadJobId,{headers:{Authorization:"Bearer "+token}});const result=await response.json().catch(()=>({}));if(!response.ok){$("mediaStatus").textContent=result.error||"Could not check processing status.";return null;}const state=result.video?.processing_state||result.job?.status||"unknown";const captions=result.video?.captions;const captionText=captions?.status==="ready"?"English subtitles ready.":captions?.status==="inprogress"?"English subtitles are being generated…":captions?.status==="error"?"Video ready; subtitle generation needs attention.":"";$("mediaStatus").textContent=result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";return result;}
@@ -349,47 +353,58 @@ function parseBulkEpisodeFile(fileName){
  return null;
 }
 function episodeLabel(fileName){const p=parseBulkEpisodeFile(fileName);return p?"S"+String(p.season_number).padStart(2,"0")+" E"+String(p.episode_number).padStart(2,"0"):"Episode number not detected"}
-async function ensureBulkEpisodeRecords(titleId,files){
- const parsed=files.map(file=>({file,episode:parseBulkEpisodeFile(file.name)})),invalid=parsed.filter(x=>!x.episode||x.episode.episode_number<1);
- if(invalid.length)throw new Error("Rename episode files using S01E01.mp4, S01E02.mp4 or 1x03.mp4. Could not read: "+invalid.map(x=>x.file.name).join(", "));
- const seen=new Set();for(const x of parsed){const key=x.episode.season_number+":"+x.episode.episode_number;if(seen.has(key))throw new Error("Two files point to the same episode: "+episodeLabel(x.file.name));seen.add(key)}
- const sr=await db.from("seasons").select("id,season_number").eq("title_id",titleId);if(sr.error)throw sr.error;
- const seasons=new Map((sr.data||[]).map(x=>[Number(x.season_number),x.id])),episodeMaps=new Map();
- for(const x of parsed){
-  const sn=x.episode.season_number;let sid=seasons.get(sn);
-  if(!sid){const ins=await db.from("seasons").insert({title_id:titleId,season_number:sn,name:null,description:null,release_year:null}).select("id").single();if(ins.error){if(ins.error.code!=="23505")throw new Error("Could not create Season "+sn+": "+ins.error.message);const q=await db.from("seasons").select("id").eq("title_id",titleId).eq("season_number",sn).single();if(q.error)throw q.error;sid=q.data.id}else sid=ins.data.id;seasons.set(sn,sid)}
-  if(!episodeMaps.has(sid)){const q=await db.from("episodes").select("id,episode_number,title").eq("season_id",sid);if(q.error)throw q.error;episodeMaps.set(sid,new Map((q.data||[]).map(e=>[Number(e.episode_number),e])))}
-  const map=episodeMaps.get(sid),en=x.episode.episode_number;let ep=map.get(en);
-  if(!ep){const ins=await db.from("episodes").insert({season_id:sid,episode_number:en,title:"Episode "+en,description:null,runtime_seconds:null}).select("id,title").single();if(ins.error){if(ins.error.code!=="23505")throw new Error("Could not create "+episodeLabel(x.file.name)+": "+ins.error.message);const q=await db.from("episodes").select("id,title").eq("season_id",sid).eq("episode_number",en).single();if(q.error)throw q.error;ep=q.data}else ep=ins.data;map.set(en,ep)}
-  x.episodeId=ep.id;
+async function ensureBulkEpisodeRecords(titleId,files,seasonId){
+ if(!seasonId)throw new Error("Choose a season first, or create one using Add season.");
+ const seasonResult=await db.from("seasons").select("id,season_number").eq("id",seasonId).eq("title_id",titleId).single();
+ if(seasonResult.error)throw new Error("Could not load the selected season: "+seasonResult.error.message);
+ const season=seasonResult.data,existing=await db.from("episodes").select("id,episode_number,title").eq("season_id",seasonId);
+ if(existing.error)throw existing.error;
+ const byNumber=new Map((existing.data||[]).map(e=>[Number(e.episode_number),e]));
+ let next=Math.max(0,...byNumber.keys())+1;const used=new Set(),parsed=[];
+ for(const file of files){
+  const detected=parseBulkEpisodeFile(file.name);
+  const explicit=detected?.episode_number;
+  const episodeNumber=explicit||next++;
+  if(used.has(episodeNumber))throw new Error("Two files target episode "+episodeNumber+". Rename files so each episode number is unique.");
+  used.add(episodeNumber);
+  let ep=byNumber.get(episodeNumber);
+  if(!ep){const ins=await db.from("episodes").insert({season_id:seasonId,episode_number:episodeNumber,title:"Episode "+episodeNumber,description:null,runtime_seconds:null}).select("id,title,episode_number").single();
+   if(ins.error){if(ins.error.code!=="23505")throw new Error("Could not create Episode "+episodeNumber+": "+ins.error.message);const q=await db.from("episodes").select("id,title,episode_number").eq("season_id",seasonId).eq("episode_number",episodeNumber).single();if(q.error)throw q.error;ep=q.data}else ep=ins.data;byNumber.set(episodeNumber,ep)}
+  parsed.push({file,episode:{season_number:season.season_number,episode_number:episodeNumber},episodeId:ep.id});
  }
  return parsed;
 }
+
 function renderBulkQueue(){
  const target=$("bulkQueue"),summary=$("bulkSummary"),button=$("startBulkUpload");if(!target)return;
  if(!bulkFiles.length){target.innerHTML="<p class='muted'>No files selected yet.</p>";summary.textContent="0 files queued";button.disabled=true;return}
- const episodic=["series","anime"].includes(titles.find(t=>t.id===$("uploadTitle").value)?.content_type),kind=$("assetKind").value;target.replaceChildren();
+ const episodic=["series","anime"].includes(titles.find(t=>t.id===$("uploadTitle").value)?.content_type),kind=$("assetKind").value,selectedSeason=$("bulkSeason")?.selectedOptions?.[0]?.textContent||"Selected season";target.replaceChildren();
  bulkFiles.forEach((file,index)=>{const row=document.createElement("div");row.className="bulk-upload-row";row.dataset.index=String(index);const info=document.createElement("div");info.className="bulk-file-info";const name=document.createElement("b");name.textContent=file.name;const size=document.createElement("small");size.textContent=(file.size/1024/1024).toFixed(1)+" MB";info.append(name,size);row.append(info);
- if(episodic&&kind==="main"){const match=document.createElement("small");match.className="bulk-auto-match";const p=parseBulkEpisodeFile(file.name);match.textContent=p?"Auto-link · S"+String(p.season_number).padStart(2,"0")+" E"+String(p.episode_number).padStart(2,"0"):"Rename file to S01E01.mp4";row.append(match)}else{const note=document.createElement("small");note.className="muted";note.textContent=episodic?"Episode link not required for this asset type":"Selected title will be used";row.append(note)}
+ if(episodic&&kind==="main"){const match=document.createElement("small");match.className="bulk-auto-match";const p=parseBulkEpisodeFile(file.name);match.textContent=p?"Auto-link · "+selectedSeason+" · Episode "+p.episode_number:"Auto-number next episode in "+selectedSeason;row.append(match)}else{const note=document.createElement("small");note.className="muted";note.textContent=episodic?"Episode link not required for this asset type":"Selected title will be used";row.append(note)}
  const state=document.createElement("span");state.className="bulk-file-state";state.textContent="Queued";row.append(state);const remove=document.createElement("button");remove.type="button";remove.className="outline bulk-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{bulkFiles.splice(index,1);renderBulkQueue()});row.append(remove);target.append(row)});
- summary.textContent=bulkFiles.length+" files queued · automatic episode matching";button.disabled=!bulkFiles.length;
+ summary.textContent=bulkFiles.length+" files queued · automatic episode creation";button.disabled=!bulkFiles.length;
 }
 $("bulkVideoFiles").addEventListener("change",async e=>{
  bulkFiles=Array.from(e.target.files||[]);
- try{await loadBulkEpisodeOptions();renderBulkQueue()}catch(error){toast("Could not load episode list: "+error.message)}
+ try{await refreshUploadMode();renderBulkQueue()}catch(error){toast("Could not load episode list: "+error.message)}
 });
 $("uploadTitle").addEventListener("change",async()=>{
- try{await loadBulkEpisodeOptions();renderBulkQueue()}catch(error){toast("Could not refresh bulk episode list: "+error.message)}
+ try{await refreshUploadMode();renderBulkQueue()}catch(error){toast("Could not refresh bulk episode list: "+error.message)}
 });
 $("assetKind").addEventListener("change",renderBulkQueue);
+$("bulkSeason").addEventListener("change",renderBulkQueue);
+$("addSeasonFromUpload").onclick=()=>{const card=$("seasonNumber");card?.scrollIntoView({behavior:"smooth",block:"center"});$("seasonNumber")?.focus();toast("Create the season in the Season & Episode Studio, then return here.");};
+$("uploadAnotherEpisode").onclick=()=>{$("anotherEpisodeFile").click()};
+$("anotherEpisodeFile").addEventListener("change",e=>{const file=e.target.files?.[0];if(file){bulkFiles.push(file);renderBulkQueue();}e.target.value="";});
+
 $("startBulkUpload").onclick=async()=>{
  const titleId=$("uploadTitle").value,assetKind=$("assetKind").value,title=titles.find(t=>t.id===titleId);
  if(!bulkFiles.length||!title)return toast("Choose a title and at least one file.");
- if(!["series","anime"].includes(title.content_type))return toast("Bulk episode upload is for a series or anime. Use the single upload form for movies.");
+ if(!["series","anime"].includes(title.content_type))return toast("Use the standard movie upload form for movies.");
  
  const rows=[...$("bulkQueue").querySelectorAll(".bulk-upload-row")];
  let autoEpisodes=[];
- if(assetKind==="main"){try{autoEpisodes=await ensureBulkEpisodeRecords(titleId,bulkFiles);await loadBulkEpisodeOptions();}catch(error){return toast(error.message)}}
+ if(assetKind==="main"){try{autoEpisodes=await ensureBulkEpisodeRecords(titleId,bulkFiles,$("bulkSeason").value);await loadBulkEpisodeOptions();await populateBulkSeasons();}catch(error){return toast(error.message)}}
  const tasks=rows.map((row,index)=>({file:bulkFiles[index],episodeId:assetKind==="main"?(autoEpisodes[index]?.episodeId||""):"",row}));
  if(tasks.some(task=>task.file.size>MAX_UPLOAD_BYTES))return toast("Each video must be 1 GB or smaller. Remove oversized files first.");
  if(tasks.some(task=>task.file.size<1||! /\.(mp4|mkv|mov|avi|flv|ts|ps|mxf|lxf|gxf|3gp|webm|mpg|mpeg|qt)$/i.test(task.file.name)))return toast("One or more files are empty or use an unsupported video format.");
