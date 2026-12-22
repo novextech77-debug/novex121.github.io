@@ -175,10 +175,35 @@ async function populateUploadEpisodes(){
 }
 
 function restoreUploadRecovery(){let saved;try{saved=JSON.parse(localStorage.getItem("novex_upload_recovery_v1")||"null")}catch{}if(!saved)return;activeUploadJobId=saved.jobId;$("resumeUpload").hidden=false;$("checkUploadStatus").hidden=false;$("mediaStatus").textContent="Interrupted upload found: "+saved.fileName+" ("+(saved.fileSize/1024/1024).toFixed(1)+" MB). Select the same file and choose Resume interrupted upload.";startUploadStatusPolling();}
-let uploadStatusPollTimer=null;
-async function refreshUploadStatus(){if(!activeUploadJobId)return null;const{data}=await db.auth.getSession();const token=data.session?.access_token;if(!token)return null;const response=await fetch(MEDIA_API+"/v1/admin/uploads/"+activeUploadJobId,{headers:{Authorization:"Bearer "+token}});const result=await response.json().catch(()=>({}));if(!response.ok){$("mediaStatus").textContent=result.error||"Could not check processing status.";return null;}const state=result.video?.processing_state||result.job?.status||"unknown";const captions=result.video?.captions;const captionLabel=captions?.label||captions?.language||"Source-language captions";const captionText=captions?.status==="ready"?captionLabel+" captions ready.":captions?.status==="inprogress"?captionLabel+" captions are being generated…":captions?.status==="unsupported"?"Cloudflare does not auto-generate captions for this source language; upload a WebVTT file.":captions?.status==="error"?"Video ready; caption generation needs attention.":"";$("mediaStatus").textContent=result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";return result;}
-function startUploadStatusPolling(){if(uploadStatusPollTimer)clearTimeout(uploadStatusPollTimer);let attempts=0;const poll=async()=>{attempts++;const result=await refreshUploadStatus();const ready=Boolean(result?.video?.ready_to_stream);const captionState=result?.video?.captions?.status;const failed=result?.job?.status==="failed"||result?.video?.processing_state==="error";if(failed||(ready&&(captionState==="ready"||captionState==="error"||captionState==="unavailable"))||attempts>=100){uploadStatusPollTimer=null;return;}uploadStatusPollTimer=setTimeout(poll,20000)};poll();}
-async function verify(id){
+const uploadStatusPollTimers=new Map();
+async function refreshUploadStatus(jobId=activeUploadJobId,updateUI=true){
+ if(!jobId)return null;
+ const{data}=await db.auth.getSession();const token=data.session?.access_token;if(!token)return null;
+ const response=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(jobId),{headers:{Authorization:"Bearer "+token}});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok){if(updateUI)$("mediaStatus").textContent=result.error||"Could not check processing status.";return null;}
+ const state=result.video?.processing_state||result.job?.status||"unknown";
+ const captions=result.video?.captions;
+ const captionLabel=captions?.label||captions?.language||"Source-language captions";
+ const captionText=captions?.status==="ready"?captionLabel+" captions ready.":captions?.status==="inprogress"?captionLabel+" captions are being generated…":captions?.status==="unsupported"?"Cloudflare does not auto-generate captions for this source language; upload a WebVTT file.":captions?.status==="error"?"Video ready; caption generation needs attention.":"";
+ if(updateUI)$("mediaStatus").textContent=result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";
+ return result;
+}
+function startUploadStatusPolling(jobId=activeUploadJobId){
+ if(!jobId)return;
+ const existing=uploadStatusPollTimers.get(jobId);if(existing)clearTimeout(existing);
+ let attempts=0;
+ const poll=async()=>{
+  attempts++;
+  const result=await refreshUploadStatus(jobId,jobId===activeUploadJobId);
+  const ready=Boolean(result?.video?.ready_to_stream);
+  const captionState=result?.video?.captions?.status;
+  const failed=result?.job?.status==="failed"||result?.video?.processing_state==="error";
+  if(failed||(ready&&(captionState==="ready"||captionState==="error"||captionState==="unavailable"))||attempts>=100){uploadStatusPollTimers.delete(jobId);return;}
+  uploadStatusPollTimers.set(jobId,setTimeout(poll,20000));
+ };
+ poll();
+}async function verify(id){
  const license=licenses.find(x=>x.id===id),title=titles.find(x=>x.id===license?.title_id);
  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lusaka"}).format(new Date());
  if(!license||!title||!license.streaming_allowed||(license.starts_at&&license.starts_at>today)||(license.ends_at&&license.ends_at<today))return toast("An active creator distribution declaration is required.");
