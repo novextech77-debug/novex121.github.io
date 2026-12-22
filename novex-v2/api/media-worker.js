@@ -315,9 +315,6 @@ async function hasPremiumAccess(env, userId, token) {
   return subscription || entitlement;
 }
 async function createPlaybackToken(request, env, auth) {
-  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) {
-    return json({ error: "Playback service is not configured." }, 503);
-  }
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
@@ -370,7 +367,7 @@ async function createPlaybackToken(request, env, auth) {
     return json({ error: "This is a Premium title. An active Novex Premium entitlement is required." }, 402);
   }
   const assetQuery = new URLSearchParams({
-    select: "id,provider,provider_video_id,duration_seconds",
+    select: "id,provider,provider_video_id,provider_object_key,duration_seconds,mime_type,file_size_bytes",
     title_id: "eq." + title.id,
     episode_id: body.episode_id ? "eq." + body.episode_id : "is.null",
     asset_kind: "eq.main",
@@ -381,9 +378,15 @@ async function createPlaybackToken(request, env, auth) {
   const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
   if (!assetRes.ok) return json({ error: "Unable to load the ready video asset." }, 502);
   const asset = (await assetRes.json())[0];
-  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) {
-    return json({ error: "This title does not have a ready video yet." }, 409);
+  if (!asset) return json({ error: "This title does not have a ready video yet." }, 409);
+  if (asset.provider === "cloudflare_r2") {
+    if (!asset.provider_object_key || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET) return json({ error: "R2 playback is not configured for this asset." }, 503);
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    const signed = await signMedia(env, { asset_id: asset.id, key: asset.provider_object_key, user_id: auth.user.id, title_id: title.id, episode_id: body.episode_id || null, purpose: "stream", exp: expiresAt });
+    return json({ title: title.title, content_type: title.content_type, is_limited_time_free: isLimitedTimeFree, limited_time_free_ends_at: activeOffer?.ends_at || null, runtime_seconds: Number(asset.duration_seconds || title.runtime_seconds || 0), playback: { mp4: new URL("/v1/media/" + asset.id + "?token=" + encodeURIComponent(signed), request.url).toString(), quality: "original", adaptive: false }, analytics_session_id: null, expires_at: new Date(expiresAt * 1000).toISOString() });
   }
+  if (asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This video asset has an unsupported storage configuration." }, 409);
+  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Stream playback is not configured." }, 503);
   const apiBase = "https://api.cloudflare.com/client/v4/accounts/" +
     encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
   const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
@@ -511,7 +514,6 @@ async function serveTitleArtwork(env, titleId, kind) {
   return new Response(object.body, { status: 200, headers });
 }
 async function prepareMovieDownload(request, env, auth) {
-  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Download service is not configured." }, 503);
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.body || {};
@@ -557,7 +559,23 @@ async function prepareMovieDownload(request, env, auth) {
   const assetRes = await sb(env, "/rest/v1/video_assets?" + assetQuery.toString(), {}, auth.token);
   if (!assetRes.ok) return json({ error: "Unable to load the ready video asset." }, 502);
   const asset = (await assetRes.json())[0];
-  if (!asset || asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This video does not have a ready primary asset yet." }, 409);
+  if (!asset) return json({ error: "This video does not have a ready primary asset yet." }, 409);
+  const baseName = String(title.title || "novex-content").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 75) || "novex-content";
+  const episodePart = episode ? "-S" + String(episode.season_number || 1).padStart(2, "0") + "E" + String(episode.episode_number || 1).padStart(2, "0") : "";
+  const safeName = (baseName + episodePart).slice(0, 90);
+  if (asset.provider === "cloudflare_r2") {
+    if (!asset.provider_object_key || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET) return json({ error: "R2 download is not configured for this asset." }, 503);
+    const expiresAt = Math.floor(Date.now() / 1000) + 30 * 60;
+    const fileName = safeName + ".mp4";
+    const signed = await signMedia(env, { asset_id: asset.id, key: asset.provider_object_key, user_id: auth.user.id, title_id: title.id, episode_id: body.episode_id || null, purpose: "download", filename: fileName, exp: expiresAt });
+    const expiresIso = new Date(expiresAt * 1000).toISOString();
+    const recordRes = await serviceSb(env, "/rest/v1/download_records", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ user_id: auth.user.id, title_id: title.id, episode_id: episode?.id || null, title_snapshot: episode ? title.title + " · " + (episode.title || "Episode " + episode.episode_number) : title.title, file_name: fileName, status: "link_issued", country_code: String(request.cf?.country || "").toUpperCase() || null, expires_at: expiresIso }) });
+    if (!recordRes?.ok) return json({ error: "The download was prepared, but Novex could not save its download record. Please retry." }, 502);
+    const record = (await recordRes.json())[0];
+    return json({ status: "ready", download_id: record?.id || null, title: episode ? title.title + " · " + (episode.title || "Episode " + episode.episode_number) : title.title, file_name: fileName, download_url: new URL("/v1/media/" + asset.id + "?token=" + encodeURIComponent(signed), request.url).toString(), expires_at: expiresIso });
+  }
+  if (asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This video asset has an unsupported storage configuration." }, 409);
+  if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Download service is not configured." }, 503);
   const apiBase = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
   const headers = { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN };
   const detailRes = await fetch(apiBase, { headers });
@@ -589,9 +607,6 @@ async function prepareMovieDownload(request, env, auth) {
   const tokenPayload = await tokenRes.json();
   const signedToken = tokenPayload?.result?.token;
   if (!tokenPayload?.success || !signedToken) return json({ error: "Cloudflare Stream did not return a signed download token." }, 502);
-  const baseName = String(title.title || "novex-content").normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 75) || "novex-content";
-  const episodePart = episode ? "-S" + String(episode.season_number || 1).padStart(2, "0") + "E" + String(episode.episode_number || 1).padStart(2, "0") : "";
-  const safeName = (baseName + episodePart).slice(0, 90);
   const signedBase = video.playback.hls.replace(asset.provider_video_id, signedToken).replace(/\/manifest\/video\.m3u8(?:\?.*)?$/, "");
   const fileName = safeName + ".mp4";
   const expiresIso = new Date(expiresAt * 1000).toISOString();
