@@ -146,12 +146,16 @@ supabase.auth.onAuthStateChange((event, session) => {
   // Supabase returns confirmed users to this page with an access token in the URL hash.
   // Once the client has exchanged it for a session, send them into the Novex website.
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  const confirmationError = hashParams.get("error_description") || hashParams.get("error");
+  const queryParams = new URLSearchParams(window.location.search);
+  const confirmationError =
+    hashParams.get("error_description") || hashParams.get("error") ||
+    queryParams.get("error_description") || queryParams.get("error");
+  const hasAuthCallback = hashParams.has("access_token") || queryParams.has("code");
   if (confirmationError) {
-    history.replaceState({}, document.title, window.location.pathname + window.location.search);
+    history.replaceState({}, document.title, window.location.pathname);
     notify("Email confirmation could not be completed. The link may have expired. Request a new confirmation email and try again.", "error");
-  } else if (event === "SIGNED_IN" && session && hashParams.has("access_token")) {
-    history.replaceState({}, document.title, window.location.pathname + window.location.search);
+  } else if (event === "SIGNED_IN" && session && hasAuthCallback) {
+    history.replaceState({}, document.title, window.location.pathname);
     notify("Your email is verified. Welcome to Novex Stream — opening the website…", "success");
     setTimeout(() => window.location.assign("../index.html"), 900);
   }
