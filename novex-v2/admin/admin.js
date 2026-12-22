@@ -300,6 +300,35 @@ $("addEpisode").addEventListener("click",async()=>{
  }catch(error){toast(error.code==="23505"||error.message?.includes("episodes_season_id_episode_number_key")?"That episode number already exists in this season.":"Episode could not be added: "+error.message)}
  finally{button.disabled=false}
 });
+function putR2PartWithProgress(url,token,chunk,onProgress){
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.open("PUT",url,true);
+  xhr.setRequestHeader("Authorization","Bearer "+token);
+  xhr.setRequestHeader("Content-Type","application/octet-stream");
+  xhr.upload.onprogress=event=>{if(event.lengthComputable)onProgress(event.loaded,event.total)};
+  xhr.onerror=()=>reject(new Error("Network connection interrupted while sending this part."));
+  xhr.onabort=()=>reject(new Error("Upload request was cancelled."));
+  xhr.onload=()=>{
+   let payload={};try{payload=JSON.parse(xhr.responseText||"{}")}catch{}
+   if(xhr.status<200||xhr.status>=300)return reject(new Error(payload.error||"R2 rejected this part (HTTP "+xhr.status+")."));
+   resolve(payload);
+  };
+  xhr.send(chunk);
+ });
+}
+function formatUploadBytes(bytes){
+ const value=Math.max(0,Number(bytes)||0);
+ if(value>=1024*1024*1024)return (value/1024/1024/1024).toFixed(2)+" GB";
+ if(value>=1024*1024)return (value/1024/1024).toFixed(1)+" MB";
+ return (value/1024).toFixed(0)+" KB";
+}
+function formatUploadEta(seconds){
+ if(!Number.isFinite(seconds)||seconds<0)return "calculating…";
+ if(seconds<60)return Math.ceil(seconds)+"s left";
+ const minutes=Math.floor(seconds/60),remaining=Math.ceil(seconds%60);
+ return minutes+"m "+remaining+"s left";
+}
 async function uploadVideoFile(file,recovery=null,overrides={}){
  const titleId=overrides.titleId||recovery?.titleId||$("uploadTitle").value;
  const assetKind=overrides.assetKind||recovery?.assetKind||$("assetKind").value;
@@ -330,20 +359,41 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
    }
    activeUploadJobId=saved.jobId;$("checkUploadStatus").hidden=false;
    const partSize=Number(saved.partSize||50*1024*1024),partCount=Math.ceil(file.size/partSize),receipts=new Map((saved.parts||[]).map(p=>[Number(p.partNumber),p]));
+   const uploadStartedAt=Date.now();
+   const completedBytes=()=>Array.from(receipts.keys()).reduce((sum,n)=>sum+Math.min(partSize,file.size-(n-1)*partSize),0);
    for(let partNumber=1;partNumber<=partCount;partNumber++){
     if(receipts.has(partNumber))continue;
     const begin=(partNumber-1)*partSize,chunk=file.slice(begin,Math.min(begin+partSize,file.size));
-    let response=null,lastError=null;
+    let receipt=null,lastError=null;
     for(let attempt=0;attempt<4;attempt++){
+     const attemptStartedAt=Date.now();
      try{
-      response=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/part?part_number="+partNumber,{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/octet-stream"},body:chunk});
-      if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||"R2 rejected upload part "+partNumber+".")}
+      receipt=await putR2PartWithProgress(
+       MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/part?part_number="+partNumber,
+       token,chunk,(loaded,total)=>{
+        const done=completedBytes(),transferred=Math.min(total,loaded),overall=Math.min(file.size,done+transferred);
+        const pct=Math.min(99,Math.floor(overall/file.size*100));
+        const elapsed=Math.max(0.5,(Date.now()-uploadStartedAt)/1000);
+        const speed=overall/elapsed;
+        const remaining=Math.max(0,file.size-overall);
+        const eta=speed>0?remaining/speed:NaN;
+        $("mediaProgress").value=pct;
+        $("mediaStatus").textContent="Uploading to R2 · "+pct+"% · Part "+partNumber+"/"+partCount+" · "+formatUploadBytes(transferred)+" / "+formatUploadBytes(total)+" · "+formatUploadBytes(speed)+"/s · "+formatUploadEta(eta)+(attempt>0?" · Retry "+(attempt+1)+"/4":"");
+       }
+      );
       break;
-     }catch(error){lastError=error;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)))}
+     }catch(error){
+      lastError=error;
+      console.warn("[Novex R2 upload] Part "+partNumber+" attempt "+(attempt+1)+"/4 failed:",error);
+      if(attempt<3){
+       $("mediaStatus").textContent="Connection issue on part "+partNumber+"/"+partCount+". Retrying "+(attempt+2)+"/4…";
+       await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
+      }
+     }
     }
-    if(!response?.ok)throw lastError||new Error("R2 upload part failed.");
-    const receipt=await response.json();receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
-    const pct=Math.min(99,Math.round(partNumber/partCount*100));$("mediaProgress").value=pct;$("mediaStatus").textContent="Uploading securely to R2… "+pct+"% ("+partNumber+"/"+partCount+" parts)";
+    if(!receipt)throw new Error("R2 upload stopped at part "+partNumber+"/"+partCount+" after 4 attempts. "+(lastError?.message||"Check your connection and resume with the same MP4 file."));
+    receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
+    const pct=Math.min(99,Math.floor(completedBytes()/file.size*100));$("mediaProgress").value=pct;$("mediaStatus").textContent="Part "+partNumber+"/"+partCount+" saved securely to R2 · "+pct+"% complete.";
    }
    const complete=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
    const completed=await complete.json().catch(()=>({}));if(!complete.ok)throw new Error(completed.error||"R2 could not complete the video upload.");
