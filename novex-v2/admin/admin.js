@@ -359,14 +359,13 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
    }
    activeUploadJobId=saved.jobId;$("checkUploadStatus").hidden=false;
    const partSize=Number(saved.partSize||50*1024*1024),partCount=Math.ceil(file.size/partSize),receipts=new Map((saved.parts||[]).map(p=>[Number(p.partNumber),p]));
-   const uploadStartedAt=Date.now();
+   const uploadStartedAt=Date.now();let sessionTransferredBytes=0;
    const completedBytes=()=>Array.from(receipts.keys()).reduce((sum,n)=>sum+Math.min(partSize,file.size-(n-1)*partSize),0);
    for(let partNumber=1;partNumber<=partCount;partNumber++){
     if(receipts.has(partNumber))continue;
     const begin=(partNumber-1)*partSize,chunk=file.slice(begin,Math.min(begin+partSize,file.size));
     let receipt=null,lastError=null;
     for(let attempt=0;attempt<4;attempt++){
-     const attemptStartedAt=Date.now();
      try{
       receipt=await putR2PartWithProgress(
        MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/part?part_number="+partNumber,
@@ -374,7 +373,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
         const done=completedBytes(),transferred=Math.min(total,loaded),overall=Math.min(file.size,done+transferred);
         const pct=Math.min(99,Math.floor(overall/file.size*100));
         const elapsed=Math.max(0.5,(Date.now()-uploadStartedAt)/1000);
-        const speed=overall/elapsed;
+        const speed=(sessionTransferredBytes+transferred)/elapsed;
         const remaining=Math.max(0,file.size-overall);
         const eta=speed>0?remaining/speed:NaN;
         $("mediaProgress").value=pct;
@@ -392,7 +391,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
      }
     }
     if(!receipt)throw new Error("R2 upload stopped at part "+partNumber+"/"+partCount+" after 4 attempts. "+(lastError?.message||"Check your connection and resume with the same MP4 file."));
-    receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
+    sessionTransferredBytes+=chunk.size;receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
     const pct=Math.min(99,Math.floor(completedBytes()/file.size*100));$("mediaProgress").value=pct;$("mediaStatus").textContent="Part "+partNumber+"/"+partCount+" saved securely to R2 · "+pct+"% complete.";
    }
    const complete=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
