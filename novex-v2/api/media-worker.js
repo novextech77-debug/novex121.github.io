@@ -781,6 +781,19 @@ async function uploadStatus(env, auth, jobId) {
   const jobs = await jobRes.json();
   const job = jobs[0];
   if (!job) return json({ error: "Upload job not found" }, 404);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=provider,provider_object_key,file_size_bytes&id=eq." + job.video_asset_id, {}, auth.token);
+  if (assetRes.ok) {
+    const asset = (await assetRes.json())[0];
+    if (asset?.provider === "cloudflare_r2") {
+      const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
+      if (object && object.size === asset.file_size_bytes && job.status !== "completed") {
+        await updateRow(env, "video_assets", job.video_asset_id, { processing_status: "ready", available_qualities: ["original"] }, auth.token);
+        await updateRow(env, "novex_upload_jobs", job.id, { status: "completed", error_message: null }, auth.token);
+        return json({ job: { ...job, status: "completed", error_message: null }, video: { ready_to_stream: true, processing_state: "ready", file_size_bytes: object.size, quality: "original", adaptive_streaming: false } });
+      }
+      return json({ job, video: { ready_to_stream: Boolean(object), processing_state: object ? "ready" : "uploading", file_size_bytes: object?.size || null, quality: object ? "original" : null, adaptive_streaming: false } });
+    }
+  }
   if (!job.provider_upload_id || !env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ job });
   const videoRes = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
     encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), {
