@@ -1,7 +1,8 @@
 User-agent: *
-Allow: /welcome.html
+Allow: /
 Disallow: /auth/
 Disallow: /admin/
 Disallow: /api/
 Disallow: /index.html
-Sitemap: https://novex-stream-2.pages.dev/sitemap.xml
+
+Sitemap: https://novexstream.download/sitemap.xml
