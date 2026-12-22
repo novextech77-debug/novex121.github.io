@@ -1110,6 +1110,9 @@
         if (!id) return;
 
         stopHeroSlider();
+        if (iframe) iframe.src = "";
+        if ($("watchEpisodePanel")) $("watchEpisodePanel").hidden = type !== "tv";
+        if ($("playerLoading")) { $("playerLoading").hidden = true; $("playerLoading").textContent = "Preparing secure playback…"; }
 
         currentMedia = {
             id,
@@ -1291,7 +1294,7 @@
         currentMedia.dbEpisodes = (episodes || []).map(ep => Object.assign({}, ep, {
             season_number: Number((usableSeasons.find(s => s.id === ep.season_id) || {}).season_number || 1),
             asset: (assets || []).find(a => a.episode_id === ep.id) || null
-        }));
+        })).sort((a,b) => a.season_number - b.season_number || a.episode_number - b.episode_number);
         currentMedia.seasonsData = usableSeasons.map(s => ({
             id:s.id, season_number:Number(s.season_number), name:s.name || ("Season " + s.season_number),
             episode_count:currentMedia.dbEpisodes.filter(ep => ep.season_id === s.id).length
@@ -1306,7 +1309,7 @@
             seasonPicker.value = String(currentMedia.currentSeason);
             seasonPicker.onchange = function() {
                 currentMedia.currentSeason = Number(seasonPicker.value);
-                const first = currentMedia.dbEpisodes.find(ep => ep.season_number === currentMedia.currentSeason);
+                const first = currentMedia.dbEpisodes.find(ep => ep.season_number === currentMedia.currentSeason && ep.asset);
                 renderPlayerEpisodes();
                 if (first) playStreamEpisode(first);
                 updatePlayerHeader();
