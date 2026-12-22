@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
       {
         method: "POST",
         headers: { "Authorization": "Bearer " + cloudflareToken, "Content-Type": "application/json" },
-        body: JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })
+        body: JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 21600 })
       }
     );
     const tokenBody = await tokenResponse.json().catch(() => ({}));
@@ -99,7 +99,7 @@ Deno.serve(async (req: Request) => {
       title_id: title.id,
       asset_id: asset.id,
       player_url: "https://customer-" + CLOUDFLARE_CUSTOMER_CODE + ".cloudflarestream.com/" + encodeURIComponent(token) + "/iframe",
-      expires_in: 3600
+      expires_in: 21600
     }, 200, origin);
   } catch (error) {
     console.error("Secure playback failed:", error instanceof Error ? error.message : "Unknown error");
