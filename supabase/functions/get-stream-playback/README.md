@@ -17,4 +17,4 @@ Do not place this token in website JavaScript, GitHub, or chat.
 
 The Cloudflare account ID and Stream customer code are already configured as non-secret defaults in the function. They can be overridden with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_CUSTOMER_CODE` if the account changes.
 
-After adding the secret, retry playback from a signed-in viewer account. Tokens expire after one hour.
+After adding the secret, retry playback from a signed-in viewer account. Tokens expire after six hours, long enough for feature-length playback.
