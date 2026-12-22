@@ -25,6 +25,7 @@ function setBusy(button, busy, label) {
 }
 function switchMode(next) {
   mode = next; recoveryMode = false; clearNotice();
+  $("resendConfirmBtn").hidden = true;
   $("authForm").hidden = false; $("recoveryForm").hidden = true; $("newPasswordForm").hidden = true;
   $("tabs").hidden = false; $("belowRow").hidden = next === "signup";
   $("confirmWrap").hidden = next !== "signup";
@@ -84,8 +85,30 @@ $("authForm").addEventListener("submit", async (event) => {
       window.location.assign(next === "admin" ? "../admin/" : "../index.html");
     }
   } catch (error) {
-    notify(error.message || "Something went wrong. Please try again.", "error");
+    const unconfirmed = mode === "signin" && (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message || ""));
+    if (unconfirmed) $("resendConfirmBtn").hidden = false;
+    notify(unconfirmed ? "Your email is not verified yet. Resend the confirmation email, then open its link to finish signing in." : (error.message || "Something went wrong. Please try again."), "error");
   } finally { setBusy(button, false); }
+});
+
+$("resendConfirmBtn").addEventListener("click", async () => {
+  clearNotice();
+  const email = $("email").value.trim();
+  if (!email) return notify("Enter your email address first.", "error");
+  const button = $("resendConfirmBtn");
+  button.disabled = true;
+  try {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: AUTH_REDIRECT_URL }
+    });
+    if (error) throw error;
+    notify("A new confirmation email has been requested. Check your inbox and spam folder.", "success");
+    button.hidden = true;
+  } catch (error) {
+    notify(error.message || "Unable to resend the confirmation email. Please try again later.", "error");
+  } finally { button.disabled = false; }
 });
 
 $("recoveryForm").addEventListener("submit", async (event) => {
