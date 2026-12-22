@@ -53,3 +53,5 @@
 #refreshAdmin{white-space:nowrap}
 #refreshAdmin:disabled{opacity:.55;cursor:wait}
 @media(max-width:700px){.admin-tools{gap:6px}.refresh-time{display:none}.role-tag{font-size:8px;padding:5px 7px}#refreshAdmin{padding:7px 9px}}
+
+.audience-stats{grid-template-columns:repeat(2,minmax(0,1fr));max-width:540px;margin-top:0}.audience-note{font-size:10px;margin:-8px 0 18px;color:#888}
