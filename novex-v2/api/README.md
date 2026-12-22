@@ -16,7 +16,7 @@ The media API is a separate Cloudflare Worker so video ingestion can be deployed
 3. The Worker creates a `video_assets` row and a `novex_upload_jobs` row using the user's JWT, so Supabase RLS remains in force.
 4. Studio starts a TUS upload against the returned `upload_endpoint`.
 5. The Worker validates the upload job and file length, then provisions a one-time TUS endpoint with Cloudflare Stream. The browser uploads directly to Stream; the Stream API token never reaches the browser.
-6. Studio can call `GET /v1/admin/uploads/{jobId}` to refresh processing state. The Worker updates the asset and upload-job records when Stream reports ready or error.
+6. Studio polls `GET /v1/admin/uploads/{jobId}` while Stream processes the video. When the asset becomes ready, the Worker checks for an English caption track and requests Cloudflare Stream AI caption generation if one does not exist. The caption state is returned to Studio while processing continues.
 
 Current limits: 1 GB per video file (movie, series episode, or anime episode) and a maximum video duration reservation of 10,800 seconds (3 hours). The 1 GB limit is enforced in both the Studio interface and the media Worker before Cloudflare Stream provisions a TUS upload. TUS is used for resumable uploads, including files over 200 MB.
 
@@ -41,8 +41,8 @@ To verify the credential end to end, an authorized Studio account still needs a 
 - Uploads are limited to content managers and admins; the test creator account is not automatically granted upload access.
 - A title must have a verified, active streaming licence for Zambia before an upload can be provisioned.
 - The admin website is served from the Novex Stream 2.0 Pages deployment at `/admin/`; the connected production branch is `novex-stream-2.0-development`.
-- The viewer playback-token route is now deployed. It requires signed URLs, issues four-hour tokens, and restricts them to Zambia. The viewer dashboard player has been connected to this route with HLS adaptive playback and episode selection. Actual playback still needs a real licensed, fully processed video and an authenticated test account.
-- Poster/backdrop/subtitle R2 uploads and Stream webhooks are not implemented yet.
+- The viewer playback-token route is now deployed. It requires signed URLs, issues four-hour tokens, and restricts them to Zambia. The viewer dashboard player has been connected to this route with HLS adaptive playback, episode selection, and CC controls to enable/disable available subtitle tracks. Subtitles default to off. Actual playback and caption display still need a real licensed, fully processed video and an authenticated test account.
+- English subtitles are requested automatically after each uploaded Stream video becomes ready. Cloudflare Stream stores the generated WebVTT captions and adds them to the HLS/DASH playback manifests. The Studio polls processing and caption status. The Stream API token must include the Stream Write permission needed by the captions generation endpoint; if it does not, video uploads still finish but the admin status reports the caption-generation error.
 - End-to-end upload testing still requires a verified ZM licence, a permitted Studio account, and a successful real upload.
 
 ## Security note
