@@ -2,6 +2,9 @@ const ALLOWED_ORIGINS = new Set([
   "https://novextech77-debug.github.io",
   "https://novex-stream.pages.dev",
   "https://novex-stream-2.pages.dev",
+  "https://novexstream.download",
+  "https://www.novexstream.download",
+  "https://7c40c493.novex-stream-2.pages.dev",
   "http://localhost:5173",
   "http://localhost:3000"
 ]);
