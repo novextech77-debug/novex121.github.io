@@ -1839,24 +1839,40 @@ body.details-open{overflow:hidden!important}
        VIDEO
        ================================================= -->
 
-  <div class="video-container">
-
-    <iframe
-      id="player"
-      src=""
-      allowfullscreen
-      allow="autoplay; fullscreen; picture-in-picture"
-      referrerpolicy="origin"
-      title="NOVEX video player"
-    ></iframe>
-
+  <div class="novex-watch-layout">
+    <section class="novex-watch-main">
+      <div class="video-container">
+        <iframe id="player" src="" allowfullscreen
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+          referrerpolicy="origin" title="NOVEX video player"></iframe>
+        <div id="playerLoading" class="player-loading" hidden>Preparing secure playback…</div>
+      </div>
+      <div class="novex-watch-info">
+        <div><span class="novex-player-kicker">NOW WATCHING</span><h2 id="watchEpisodeTitle">Choose an episode</h2><p id="watchEpisodeDescription">Select an available episode to start watching.</p></div>
+        <div class="watch-episode-actions">
+          <button id="watchPrevEpisode" type="button">Previous</button>
+          <button id="watchNextEpisode" type="button">Next episode</button>
+        </div>
+      </div>
+    </section>
+    <aside id="watchEpisodePanel" class="watch-episode-panel" aria-label="Episode list">
+      <div class="watch-panel-heading"><div><span class="novex-player-kicker">UP NEXT</span><h2>Episodes</h2></div><select id="watchSeasonSelect" aria-label="Choose season"></select></div>
+      <div id="watchEpisodeList" class="watch-episode-list"><p class="watch-empty">Loading episodes…</p></div>
+    </aside>
   </div>
 
 </div>
 
   </div>  <!-- =====================================================
        APP SCRIPT
-       ===================================================== -->  <script src="./app.js" defer></script>
+       ===================================================== -->  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  window.novexSupabaseClient = window.supabase.createClient(
+    "https://sarkkdelsctleaupnngl.supabase.co",
+    "sb_publishable_p7kKc0QAMcsTcNtcEZYNEg_TiAsnx8g"
+  );
+</script>
+<script src="./app.js" defer></script>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const NOVEX_URL="https://sarkkdelsctleaupnngl.supabase.co";
