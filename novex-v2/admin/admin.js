@@ -236,7 +236,7 @@ $("addSeason").addEventListener("click",async()=>{
  try{
   const result=await db.from("seasons").insert({title_id:titleId,season_number:number,name:name||null,description:description||null,release_year:year}).select("id").single();
   if(result.error)throw result.error;
-  $("seasonNumber").value="";$("seasonName").value="";if($("seasonDescription"))$("seasonDescription").value="";if($("seasonYear"))$("seasonYear").value="";await renderEpisodeManager();if($("seasonSelect"))$("seasonSelect").value=result.data.id;await renderEpisodeManager();toast("Season added and selected. You can now add its episodes.");
+  $("seasonNumber").value="";$("seasonName").value="";if($("seasonDescription"))$("seasonDescription").value="";if($("seasonYear"))$("seasonYear").value="";await renderEpisodeManager();if($("seasonSelect"))$("seasonSelect").value=result.data.id;await renderEpisodeManager();await populateBulkSeasons();$("bulkSeason").value=result.data.id;renderBulkQueue();toast("Season added and selected. You can now upload episodes in bulk.");
  }catch(error){
   if(error.code==="42501"||/row-level security/i.test(error.message||"")){
    const profile=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();
