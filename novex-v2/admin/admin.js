@@ -186,7 +186,7 @@ async function refreshUploadStatus(jobId=activeUploadJobId,updateUI=true){
  const captions=result.video?.captions;
  const captionLabel=captions?.label||captions?.language||"Source-language captions";
  const captionText=captions?.status==="ready"?captionLabel+" captions ready.":captions?.status==="inprogress"?captionLabel+" captions are being generated…":captions?.status==="unsupported"?"Cloudflare does not auto-generate captions for this source language; upload a WebVTT file.":captions?.status==="error"?"Video ready; caption generation needs attention.":"";
- if(updateUI)$("mediaStatus").textContent=result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";
+ if(updateUI)$("mediaStatus").textContent=result.video?.quality==="original"?"Ready to play from R2 — original MP4 stored; adaptive encodes are not available yet.":result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";
  return result;
 }
 function startUploadStatusPolling(jobId=activeUploadJobId){
