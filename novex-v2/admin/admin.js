@@ -197,9 +197,10 @@ function startUploadStatusPolling(jobId=activeUploadJobId){
   attempts++;
   const result=await refreshUploadStatus(jobId,jobId===activeUploadJobId);
   const ready=Boolean(result?.video?.ready_to_stream);
+  const r2Ready=result?.video?.quality==="original";
   const captionState=result?.video?.captions?.status;
   const failed=result?.job?.status==="failed"||result?.video?.processing_state==="error";
-  if(failed||(ready&&(captionState==="ready"||captionState==="error"||captionState==="unavailable"))||attempts>=100){uploadStatusPollTimers.delete(jobId);return;}
+  if(failed||(ready&&(r2Ready||captionState==="ready"||captionState==="error"||captionState==="unavailable"))||attempts>=100){uploadStatusPollTimers.delete(jobId);return;}
   uploadStatusPollTimers.set(jobId,setTimeout(poll,20000));
  };
  poll();
@@ -302,6 +303,7 @@ $("addEpisode").addEventListener("click",async()=>{
 async function uploadVideoFile(file,recovery=null,overrides={}){
  const titleId=overrides.titleId||recovery?.titleId||$("uploadTitle").value;
  const assetKind=overrides.assetKind||recovery?.assetKind||$("assetKind").value;
+ const provider=recovery?.provider||$("uploadProvider")?.value||"cloudflare_stream";
  const selectedTitle=titles.find(t=>t.id===titleId);
  const episodeId=overrides.episodeId!==undefined?overrides.episodeId:(recovery?.episodeId||$("uploadEpisode")?.value||"");
  if(!file||!titleId)throw new Error("Choose a title and video file first.");
@@ -312,16 +314,48 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
  const{data,error}=await db.auth.getSession();if(error||!data.session)throw new Error("Your session expired. Sign in again.");
  const token=data.session.access_token;
  $("uploadSubmit").disabled=true;$("resumeUpload").disabled=true;$("mediaProgress").hidden=false;
- $("mediaStatus").textContent=recovery?"Checking the saved Stream upload…":"Preparing secure upload…";
+ $("mediaStatus").textContent=recovery?"Checking the saved upload…":"Preparing secure upload…";
  try{
   let saved=recovery;
+  if(provider==="cloudflare_r2"){
+   if(!/\\.mp4$/i.test(file.name))throw new Error("R2 staged uploads currently accept MP4 files only.");
+   if(saved&&(file.name!==saved.fileName||file.size!==saved.fileSize||file.lastModified!==saved.fileLastModified))throw new Error("Select the exact same video file you originally uploaded.");
+   if(!saved){
+    const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_r2",...(episodeId?{episode_id:episodeId}:{})})});
+    const startData=await started.json().catch(()=>({}));if(!started.ok)throw new Error(startData.error||"Could not prepare R2 upload.");
+    const init=await fetch(startData.upload_endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({file_size_bytes:file.size,mime_type:"video/mp4",file_name:file.name})});
+    const initData=await init.json().catch(()=>({}));if(!init.ok)throw new Error(initData.error||"R2 could not initialize the multipart upload.");
+    saved={provider:"cloudflare_r2",jobId:startData.job_id,uploadId:initData.upload_id,objectKey:initData.object_key,partSize:initData.part_size_bytes,parts:[],titleId,episodeId,assetKind,fileName:file.name,fileSize:file.size,fileLastModified:file.lastModified,savedAt:new Date().toISOString()};
+    localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
+   }
+   activeUploadJobId=saved.jobId;$("checkUploadStatus").hidden=false;
+   const partSize=Number(saved.partSize||50*1024*1024),partCount=Math.ceil(file.size/partSize),receipts=new Map((saved.parts||[]).map(p=>[Number(p.partNumber),p]));
+   for(let partNumber=1;partNumber<=partCount;partNumber++){
+    if(receipts.has(partNumber))continue;
+    const begin=(partNumber-1)*partSize,chunk=file.slice(begin,Math.min(begin+partSize,file.size));
+    let response=null,lastError=null;
+    for(let attempt=0;attempt<4;attempt++){
+     try{
+      response=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/part?part_number="+partNumber,{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/octet-stream"},body:chunk});
+      if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||"R2 rejected upload part "+partNumber+".")}
+      break;
+     }catch(error){lastError=error;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)))}
+    }
+    if(!response?.ok)throw lastError||new Error("R2 upload part failed.");
+    const receipt=await response.json();receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
+    const pct=Math.min(99,Math.round(partNumber/partCount*100));$("mediaProgress").value=pct;$("mediaStatus").textContent="Uploading securely to R2… "+pct+"% ("+partNumber+"/"+partCount+" parts)";
+   }
+   const complete=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
+   const completed=await complete.json().catch(()=>({}));if(!complete.ok)throw new Error(completed.error||"R2 could not complete the video upload.");
+   localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent="Video stored in R2. Original MP4 is ready; adaptive transcoding is not yet enabled.";toast("Video uploaded to R2 and verified.");startUploadStatusPolling(saved.jobId);return;
+  }
   if(!saved){
-   const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,...(episodeId?{episode_id:episodeId}:{})})});
+   const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_stream",...(episodeId?{episode_id:episodeId}:{})})});
    const startData=await started.json().catch(()=>({}));if(!started.ok)throw new Error(startData.error||"Could not prepare upload.");
    const uploadUrlResponse=await fetch(startData.upload_endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Tus-Resumable":"1.0.0","Upload-Length":String(file.size)}});
    if(!uploadUrlResponse.ok){const detail=await uploadUrlResponse.json().catch(()=>({}));throw new Error(detail.error||"Cloudflare Stream could not prepare the upload.");}
    const uploadUrl=uploadUrlResponse.headers.get("Location");if(!uploadUrl)throw new Error("Cloudflare Stream did not return a resumable upload URL.");
-   saved={jobId:startData.job_id,uploadUrl,titleId,episodeId,assetKind,fileName:file.name,fileSize:file.size,fileLastModified:file.lastModified,savedAt:new Date().toISOString()};
+   saved={provider:"cloudflare_stream",jobId:startData.job_id,uploadUrl,titleId,episodeId,assetKind,fileName:file.name,fileSize:file.size,fileLastModified:file.lastModified,savedAt:new Date().toISOString()};
    localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
   }else{
    if(file.name!==saved.fileName||file.size!==saved.fileSize||file.lastModified!==saved.fileLastModified)throw new Error("Select the exact same video file you originally uploaded. The saved upload has not been changed.");
