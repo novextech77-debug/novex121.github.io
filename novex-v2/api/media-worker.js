@@ -867,7 +867,7 @@ async function ensureEnglishCaptions(env, videoId) {
     return { language: "en", status: "unavailable", error: error instanceof Error ? error.message : "Caption service unavailable." };
   }
 }
-async function uploadStatus(env, auth, jobId) {
+async function uploadStatus(request, env, auth, jobId) {
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
     jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
   if (!jobRes.ok) return json({ error: "Unable to load upload status" }, 502);
@@ -879,12 +879,19 @@ async function uploadStatus(env, auth, jobId) {
     const asset = (await assetRes.json())[0];
     if (asset?.provider === "cloudflare_r2" && !asset.provider_video_id) {
       const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
+      if (object && object.size === asset.file_size_bytes && job.status === "completed" && !job.error_message) {
+        const owned = await ownedR2Job(env, auth, job.id);
+        if (!owned.error) {
+          const streamId = await startR2AdaptiveEncode(request, env, auth, job, owned.asset);
+          if (streamId) return json({ job: { ...job, status: "processing", provider_upload_id: streamId }, video: { ready_to_stream: true, processing_state: "encoding", file_size_bytes: object.size, adaptive_streaming: false, original_fallback: true } });
+        }
+      }
       if (object && object.size === asset.file_size_bytes && job.status !== "completed") {
         await updateRow(env, "video_assets", job.video_asset_id, { processing_status: "ready", available_qualities: ["original"] }, auth.token);
         await updateRow(env, "novex_upload_jobs", job.id, { status: "completed", error_message: null }, auth.token);
-        return json({ job: { ...job, status: "completed", error_message: null }, video: { ready_to_stream: true, processing_state: "ready", file_size_bytes: object.size, quality: "original", adaptive_streaming: false } });
+        return json({ job: { ...job, status: "completed", error_message: null }, video: { ready_to_stream: true, processing_state: "ready", file_size_bytes: object.size, quality: "original", adaptive_streaming: false, original_fallback: true } });
       }
-      return json({ job, video: { ready_to_stream: Boolean(object), processing_state: object ? "ready" : "uploading", file_size_bytes: object?.size || null, quality: object ? "original" : null, adaptive_streaming: false } });
+      return json({ job, video: { ready_to_stream: Boolean(object), processing_state: object ? "ready" : "uploading", file_size_bytes: object?.size || null, quality: object ? "original" : null, adaptive_streaming: false, original_fallback: Boolean(object) } });
     }
   }
   if (!job.provider_upload_id || !env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ job });
@@ -1027,7 +1034,7 @@ export default {
       if (statusMatch && request.method === "GET") {
         const access = await requireContentTeam(request, env);
         if (access.error) return cors(access.error, origin);
-        return cors(await uploadStatus(env, access.auth, statusMatch[1]), origin);
+        return cors(await uploadStatus(request, env, access.auth, statusMatch[1]), origin);
       }
       return cors(json({ error: "Not found" }, 404), origin);
     } catch (error) {
