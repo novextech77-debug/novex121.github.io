@@ -691,15 +691,39 @@ async function deleteTitle(env, auth, titleId) {
   const title = (await titleRes.json())[0];
   if (!title) return json({ error: "Content not found" }, 404);
 
-  const assetsRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id&title_id=eq." + titleId, {}, auth.token);
+  const assetsRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key&title_id=eq." + titleId, {}, auth.token);
   if (!assetsRes.ok) return json({ error: "Unable to load the content's video assets" }, 502);
   const assets = await assetsRes.json();
   const streamIds = [...new Set(assets.filter(a => a.provider === "cloudflare_stream" && a.provider_video_id).map(a => a.provider_video_id))];
-  let deletedStreamVideos = 0;
+  const r2Assets = assets.filter(a => a.provider === "cloudflare_r2" && a.provider_object_key);
+  let deletedStreamVideos = 0, deletedR2Objects = 0;
 
   if (streamIds.length && (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID)) {
     return json({ error: "Stream deletion is not configured. The content was not deleted." }, 503);
   }
+  if (r2Assets.length && !env.NOVEX_MEDIA) {
+    return json({ error: "R2 storage is unavailable. The content was not deleted." }, 503);
+  }
+
+  // Abort incomplete multipart uploads before removing their R2 objects.
+  if (r2Assets.length) {
+    const assetIds = r2Assets.map(a => a.id);
+    const jobsRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,video_asset_id,status,provider_upload_id&video_asset_id=in.(" + assetIds.join(",") + ")", {}, auth.token);
+    if (!jobsRes.ok) return json({ error: "Unable to check active R2 upload jobs. The content was not deleted." }, 502);
+    const jobs = await jobsRes.json();
+    for (const job of jobs) {
+      if (job.status !== "uploading" || !job.provider_upload_id) continue;
+      const asset = r2Assets.find(a => a.id === job.video_asset_id);
+      if (!asset?.provider_object_key) continue;
+      try {
+        await env.NOVEX_MEDIA.resumeMultipartUpload(asset.provider_object_key, job.provider_upload_id).abort();
+      } catch (e) {
+        console.error(JSON.stringify({ event: "r2_multipart_abort_failed", job_id: job.id, error: e?.message || "unknown" }));
+        return json({ error: "An active R2 upload could not be safely cancelled. The draft was not deleted." }, 502);
+      }
+    }
+  }
+
   for (const streamId of streamIds) {
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
       encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(streamId), {
@@ -710,9 +734,19 @@ async function deleteTitle(env, auth, titleId) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.success === false) {
       console.error(JSON.stringify({ event: "stream_video_delete_failed", status: response.status }));
-      return json({ error: "Cloudflare Stream could not delete one of this movie's video files. The catalogue record was kept; retry deletion after checking Stream permissions." }, 502);
+      return json({ error: "Cloudflare Stream could not delete one of this title's video files. The catalogue record was kept; retry deletion after checking Stream permissions." }, 502);
     }
     deletedStreamVideos++;
+  }
+
+  for (const asset of r2Assets) {
+    try {
+      await env.NOVEX_MEDIA.delete(asset.provider_object_key);
+      deletedR2Objects++;
+    } catch (e) {
+      console.error(JSON.stringify({ event: "r2_object_delete_failed", asset_id: asset.id, error: e?.message || "unknown" }));
+      return json({ error: "Cloudflare R2 could not delete one of this title's video files. The catalogue record was kept; retry deletion." }, 502);
+    }
   }
 
   const deleteRes = await sb(env, "/rest/v1/titles?id=eq." + titleId, {
@@ -726,9 +760,8 @@ async function deleteTitle(env, auth, titleId) {
   }
   const removed = await deleteRes.json().catch(() => []);
   if (!Array.isArray(removed) || !removed.length) return json({ error: "Content was not deleted from the catalogue. Refresh and try again." }, 409);
-  return json({ deleted: true, title: title.title, deleted_stream_videos: deletedStreamVideos });
+  return json({ deleted: true, title: title.title, deleted_stream_videos: deletedStreamVideos, deleted_r2_objects: deletedR2Objects });
 }
-
 async function deleteVideoAsset(env, auth, assetId) {
   if (!isUuid(assetId)) return json({ error: "A valid video asset ID is required" }, 400);
   const assetRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key,title_id&id=eq." + assetId, {}, auth.token);
