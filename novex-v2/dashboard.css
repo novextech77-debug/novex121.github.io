@@ -349,3 +349,26 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
 @media(prefers-reduced-motion:reduce){
  .player-header-right>button,#playerFullscreen,.novex-player #playSelectedEpisode{transition:none}
 }
+
+/* Final device profile overrides for Theatre Player 2.0 */
+#watchDialog[data-device="phone"]{width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}
+#watchDialog[data-device="phone"] .player-layout{display:flex;flex-direction:column;overflow-y:auto}
+#watchDialog[data-device="phone"] .player-main{display:block;overflow:visible;padding:10px}
+#watchDialog[data-device="phone"] .video-stage{width:100%;aspect-ratio:16/9;max-height:none}
+#watchDialog[data-device="phone"] .episode-rail{display:block;overflow:visible;border-left:0;border-top:1px solid #30313b;padding:15px}
+#watchDialog[data-device="phone"] .player-device-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#watchDialog[data-device="phone"] .player-device-tools label{display:flex;flex-direction:column;align-items:stretch;gap:5px;font-size:7px}
+#watchDialog[data-device="phone"] .player-device-tools select{width:100%;min-height:40px;max-width:none;font-size:10px}
+#watchDialog[data-device="tv"]{width:96vw;height:90vh;max-width:none;max-height:none;border-radius:18px}
+#watchDialog[data-device="tv"] .player-layout{grid-template-columns:minmax(0,1fr) 360px}
+#watchDialog[data-device="tv"] .watch-header h2{font-size:22px}
+#watchDialog[data-device="tv"] .player-device-tools label{font-size:10px}
+#watchDialog[data-device="tv"] .player-device-tools select{min-height:48px;max-width:180px;font-size:14px}
+#watchDialog[data-device="tv"] .episode-rail-heading strong{font-size:21px}
+#watchDialog[data-device="tv"] #playSelectedEpisode,#watchDialog[data-device="tv"] #downloadSelectedEpisode{min-height:54px;font-size:14px}
+#watchDialog[data-device="tv"] .player-device-label{font-size:10px}
+@media(max-width:680px) and (orientation:landscape){
+ #watchDialog[data-device="phone"] .player-layout{display:grid;grid-template-columns:minmax(0,1fr) 205px;overflow:hidden}
+ #watchDialog[data-device="phone"] .player-main{min-height:0;overflow-y:auto}
+ #watchDialog[data-device="phone"] .episode-rail{overflow-y:auto;border-top:0;border-left:1px solid #30313b}
+}
