@@ -148,8 +148,52 @@ async function verifyMedia(env,token){try{const [p,s,x]=String(token||"").split(
 async function ownedR2Job(env,auth,id){const jr=await sb(env,"/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,requested_by,provider_upload_id&id=eq."+id+"&requested_by=eq."+auth.user.id,{},auth.token);if(!jr.ok)return{error:json({error:"Unable to load upload job."},502)};const job=(await jr.json())[0];if(!job?.video_asset_id)return{error:json({error:"Upload job not found."},404)};const ar=await sb(env,"/rest/v1/video_assets?select=id,title_id,episode_id,asset_kind,provider,provider_object_key,file_size_bytes,mime_type,upload_part_size_bytes&id=eq."+job.video_asset_id,{},auth.token);if(!ar.ok)return{error:json({error:"Unable to load video asset."},502)};const asset=(await ar.json())[0];if(!asset||asset.provider!=="cloudflare_r2")return{error:json({error:"This is not an R2 upload."},409)};return{job,asset}}
 async function provisionR2(request,env,auth,id){if(env.R2_UPLOADS_ENABLED!=="true"||!env.NOVEX_MEDIA||!env.MEDIA_SIGNING_SECRET)return json({error:"R2 uploads are not enabled yet."},503);const p=await readJson(request);if(p.error)return json({error:p.error},p.status);const size=Number(p.body?.file_size_bytes),mime=String(p.body?.mime_type||"").toLowerCase(),name=String(p.body?.file_name||"");if(!Number.isSafeInteger(size)||size<1||size>MAX_UPLOAD_BYTES)return json({error:"Video must be between 1 byte and 1 GB."},413);if(mime!=="video/mp4"||!/[.]mp4$/i.test(name))return json({error:"R2 direct playback currently accepts MP4 files only."},415);const x=await ownedR2Job(env,auth,id);if(x.error)return x.error;const{job,asset}=x;if(job.status!=="requested"||asset.provider_object_key)return json({error:"Upload job already initialized."},409);if(!await hasCreatorDistributionDeclaration(env,asset.title_id,auth.token))return json({error:"An active verified distribution declaration is required."},409);const key="videos/"+asset.title_id+"/"+asset.id+"/"+crypto.randomUUID()+".mp4";let m;try{m=await env.NOVEX_MEDIA.createMultipartUpload(key,{httpMetadata:{contentType:mime,cacheControl:"private, no-store"},customMetadata:{title_id:asset.title_id,video_asset_id:asset.id,uploaded_by:auth.user.id}})}catch(e){console.error(JSON.stringify({event:"r2_multipart_create_failed",error:e?.message||"unknown"}));return json({error:"R2 could not initialize the upload."},502)}const a=await updateRow(env,"video_assets",asset.id,{provider_object_key:key,file_size_bytes:size,mime_type:mime,upload_part_size_bytes:R2_PART_SIZE,processing_status:"uploading",is_primary:false},auth.token);const j=await updateRow(env,"novex_upload_jobs",job.id,{provider_upload_id:m.uploadId,status:"uploading",error_message:null},auth.token);if(!a||!j){await m.abort().catch(()=>{});return json({error:"R2 upload was created but its database record could not be saved."},502)}return json({upload_id:m.uploadId,object_key:key,part_size_bytes:R2_PART_SIZE},201)}
 async function putR2Part(request,env,auth,id){const x=await ownedR2Job(env,auth,id);if(x.error)return x.error;const{job,asset}=x;if(!env.NOVEX_MEDIA||job.status!=="uploading"||!job.provider_upload_id||!asset.provider_object_key||!asset.file_size_bytes)return json({error:"R2 upload is not active."},409);const partSize=Number(asset.upload_part_size_bytes||LEGACY_R2_PART_SIZE),n=Number(new URL(request.url).searchParams.get("part_number")),len=Number(request.headers.get("Content-Length")||0),count=Math.ceil(asset.file_size_bytes/partSize),expected=Math.min(partSize,asset.file_size_bytes-(n-1)*partSize);if(!Number.isInteger(n)||n<1||n>count||len!==expected||!request.body)return json({error:"Invalid upload part number or size."},400);try{const up=env.NOVEX_MEDIA.resumeMultipartUpload(asset.provider_object_key,job.provider_upload_id);const part=await up.uploadPart(n,request.body);return json({partNumber:part.partNumber,etag:part.etag})}catch(e){console.error(JSON.stringify({event:"r2_upload_part_failed",job_id:id,part:n,error:e?.message||"unknown"}));return json({error:"R2 could not store this part. Retry it."},502)}}
-async function completeR2(request,env,auth,id){const p=await readJson(request,250000);if(p.error)return json({error:p.error},p.status);const x=await ownedR2Job(env,auth,id);if(x.error)return x.error;const{job,asset}=x;if(!env.NOVEX_MEDIA||job.status!=="uploading"||!job.provider_upload_id||!asset.provider_object_key||!asset.file_size_bytes)return json({error:"R2 upload is not active."},409);const partSize=Number(asset.upload_part_size_bytes||LEGACY_R2_PART_SIZE),count=Math.ceil(asset.file_size_bytes/partSize),parts=p.body?.parts;if(!Array.isArray(parts)||parts.length!==count)return json({error:"Upload is incomplete. All parts are required."},400);const list=parts.map(v=>({partNumber:Number(v.partNumber),etag:String(v.etag||"")})).sort((a,b)=>a.partNumber-b.partNumber);if(list.some((v,i)=>v.partNumber!==i+1||!v.etag||v.etag.length>256))return json({error:"Multipart part receipts are invalid."},400);let obj;try{obj=await env.NOVEX_MEDIA.resumeMultipartUpload(asset.provider_object_key,job.provider_upload_id).complete(list)}catch(e){console.error(JSON.stringify({event:"r2_complete_failed",job_id:id,error:e?.message||"unknown"}));return json({error:"R2 could not finalize this upload. Retry completion."},502)}if(!obj||obj.size!==asset.file_size_bytes){await env.NOVEX_MEDIA.delete(asset.provider_object_key).catch(()=>{});await updateRow(env,"video_assets",asset.id,{processing_status:"error"},auth.token);await updateRow(env,"novex_upload_jobs",job.id,{status:"failed",error_message:"R2 object size mismatch."},auth.token);return json({error:"Completed video failed size verification."},502)}if(asset.asset_kind==="main"){const q=new URLSearchParams({title_id:"eq."+asset.title_id,asset_kind:"eq.main",id:"neq."+asset.id,episode_id:asset.episode_id?"eq."+asset.episode_id:"is.null"});const clear=await sb(env,"/rest/v1/video_assets?"+q,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({is_primary:false})},auth.token);if(!clear.ok)return json({error:"Upload is stored, but primary asset switching failed."},502)}const a=await updateRow(env,"video_assets",asset.id,{processing_status:"ready",is_primary:asset.asset_kind==="main",available_qualities:["original"]},auth.token);const j=await updateRow(env,"novex_upload_jobs",job.id,{status:"completed",error_message:null},auth.token);if(!a||!j)return json({error:"Video stored but database status could not be finalized."},502);return json({job:{id:job.id,status:"completed"},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:obj.size,quality:"original",adaptive_streaming:false}})}
-async function serveR2(request,env,id){if(!env.NOVEX_MEDIA||!env.MEDIA_SIGNING_SECRET)return new Response("Media service unavailable",{status:503});const claims=await verifyMedia(env,new URL(request.url).searchParams.get("token"));if(!claims||claims.asset_id!==id||!["stream","download"].includes(claims.purpose)||typeof claims.key!=="string"||!claims.key.startsWith("videos/"))return new Response("Forbidden",{status:403});let obj;try{obj=await env.NOVEX_MEDIA.get(claims.key,{range:request.headers.has("If-Range")?undefined:request.headers})}catch(e){if(e instanceof Error&&e.message.endsWith("(10039)")){const h=await env.NOVEX_MEDIA.head(claims.key);return new Response("Range Not Satisfiable",{status:416,headers:{"Content-Range":"bytes */"+(h?.size||0)}})}throw e}if(!obj)return new Response("Not found",{status:404});const h=new Headers();obj.writeHttpMetadata(h);h.set("Content-Type","video/mp4");h.set("Accept-Ranges","bytes");h.set("Cache-Control","private, no-store");h.set("X-Content-Type-Options","nosniff");h.set("Content-Length",String(obj.range?.length??obj.size));if(obj.httpEtag)h.set("ETag",obj.httpEtag);if(claims.purpose==="download"){const filename=String(claims.filename||"novex-video.mp4").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100);h.set("Content-Disposition",'attachment; filename="'+filename+'"')}const r=obj.range;if(r&&typeof r.offset==="number"&&typeof r.length==="number"&&r.length>0&&r.length<obj.size){h.set("Content-Range","bytes "+r.offset+"-"+(r.offset+r.length-1)+"/"+obj.size);return new Response(obj.body,{status:206,headers:h})}return new Response(obj.body,{status:200,headers:h})}
+async function startR2AdaptiveEncode(request,env,auth,job,asset){
+ if(!env.CLOUDFLARE_STREAM_API_TOKEN||!env.CLOUDFLARE_ACCOUNT_ID||!env.MEDIA_SIGNING_SECRET)return null;
+ try{
+  const exp=Math.floor(Date.now()/1000)+14400;
+  const token=await signMedia(env,{asset_id:asset.id,key:asset.provider_object_key,user_id:auth.user.id,title_id:asset.title_id,episode_id:asset.episode_id||null,purpose:"stream",exp});
+  const input=new URL("/v1/media/"+asset.id+"?token="+encodeURIComponent(token),new URL(request.url).origin).toString();
+  const title=await titleForUpload(env,asset.title_id,auth.token);
+  const response=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)+"/stream/copy",{method:"POST",headers:{Authorization:"Bearer "+env.CLOUDFLARE_STREAM_API_TOKEN,"Content-Type":"application/json","Upload-Creator":auth.user.id},body:JSON.stringify({input,requireSignedURLs:true,allowedOrigins:["novexstream.download","www.novexstream.download"],name:"Novex - "+(title?.title||asset.title_id),meta:{novex_asset_id:asset.id,novex_title_id:asset.title_id,novex_episode_id:asset.episode_id||"",original_storage:"cloudflare_r2"}})});
+  const payload=await response.json().catch(()=>({}));const uid=payload?.success?payload?.result?.uid:null;
+  if(!response.ok||!uid){console.error(JSON.stringify({event:"r2_stream_copy_start_failed",asset_id:asset.id,status:response.status}));return null}
+  const a=await updateRow(env,"video_assets",asset.id,{provider_video_id:uid,processing_status:"ready",is_primary:asset.asset_kind==="main"},auth.token);
+  const j=await updateRow(env,"novex_upload_jobs",job.id,{provider_upload_id:uid,status:"processing",error_message:null},auth.token);
+  if(!a||!j){await fetch("https://api.cloudflare.com/client/v4/accounts/"+env.CLOUDFLARE_ACCOUNT_ID+"/stream/"+uid,{method:"DELETE",headers:{Authorization:"Bearer "+env.CLOUDFLARE_STREAM_API_TOKEN}}).catch(()=>{});await updateRow(env,"video_assets",asset.id,{provider_video_id:null,processing_status:"ready",is_primary:asset.asset_kind==="main"},auth.token);await updateRow(env,"novex_upload_jobs",job.id,{provider_upload_id:null,status:"completed",error_message:"Adaptive encoding could not be linked; original MP4 remains available."},auth.token);return null}
+  return uid;
+ }catch(e){console.error(JSON.stringify({event:"r2_stream_copy_exception",asset_id:asset.id,error:e?.message||"unknown"}));return null}
+}
+
+async function completeR2(request,env,auth,id){const p=await readJson(request,250000);if(p.error)return json({error:p.error},p.status);const x=await ownedR2Job(env,auth,id);if(x.error)return x.error;const{job,asset}=x;if(!env.NOVEX_MEDIA||job.status!=="uploading"||!job.provider_upload_id||!asset.provider_object_key||!asset.file_size_bytes)return json({error:"R2 upload is not active."},409);const partSize=Number(asset.upload_part_size_bytes||LEGACY_R2_PART_SIZE),count=Math.ceil(asset.file_size_bytes/partSize),parts=p.body?.parts;if(!Array.isArray(parts)||parts.length!==count)return json({error:"Upload is incomplete. All parts are required."},400);const list=parts.map(v=>({partNumber:Number(v.partNumber),etag:String(v.etag||"")})).sort((a,b)=>a.partNumber-b.partNumber);if(list.some((v,i)=>v.partNumber!==i+1||!v.etag||v.etag.length>256))return json({error:"Multipart part receipts are invalid."},400);let obj;try{obj=await env.NOVEX_MEDIA.resumeMultipartUpload(asset.provider_object_key,job.provider_upload_id).complete(list)}catch(e){console.error(JSON.stringify({event:"r2_complete_failed",job_id:id,error:e?.message||"unknown"}));return json({error:"R2 could not finalize this upload. Retry completion."},502)}if(!obj||obj.size!==asset.file_size_bytes){await env.NOVEX_MEDIA.delete(asset.provider_object_key).catch(()=>{});await updateRow(env,"video_assets",asset.id,{processing_status:"error"},auth.token);await updateRow(env,"novex_upload_jobs",job.id,{status:"failed",error_message:"R2 object size mismatch."},auth.token);return json({error:"Completed video failed size verification."},502)}if(asset.asset_kind==="main"){const q=new URLSearchParams({title_id:"eq."+asset.title_id,asset_kind:"eq.main",id:"neq."+asset.id,episode_id:asset.episode_id?"eq."+asset.episode_id:"is.null"});const clear=await sb(env,"/rest/v1/video_assets?"+q,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({is_primary:false})},auth.token);if(!clear.ok)return json({error:"Upload is stored, but primary asset switching failed."},502)}
+const uid=await startR2AdaptiveEncode(request,env,auth,job,asset);
+if(uid)return json({job:{id:job.id,status:"processing"},video:{ready_to_stream:true,processing_state:"encoding",file_size_bytes:obj.size,quality:"original",adaptive_streaming:true,original_fallback:true}});
+const a=await updateRow(env,"video_assets",asset.id,{processing_status:"ready",is_primary:asset.asset_kind==="main",available_qualities:["original"],provider_video_id:null},auth.token);
+const j=await updateRow(env,"novex_upload_jobs",job.id,{status:"completed",provider_upload_id:null,error_message:"Adaptive encoding could not be started. The original MP4 remains available."},auth.token);
+if(!a||!j)return json({error:"Video stored but database status could not be finalized."},502);
+return json({job:{id:job.id,status:"completed"},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:obj.size,quality:"original",adaptive_streaming:false,encoding_fallback:true}})}
+async function serveR2(request,env,id){
+ if(!env.NOVEX_MEDIA||!env.MEDIA_SIGNING_SECRET)return new Response("Media service unavailable",{status:503});
+ const claims=await verifyMedia(env,new URL(request.url).searchParams.get("token"));
+ if(!claims||claims.asset_id!==id||!["stream","download"].includes(claims.purpose)||typeof claims.key!=="string"||!claims.key.startsWith("videos/"))return new Response("Forbidden",{status:403});
+ const h=new Headers({"Content-Type":"video/mp4","Accept-Ranges":"bytes","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
+ if(request.method==="HEAD"){
+  if(claims.purpose!=="stream")return new Response("Method not allowed",{status:405});
+  const meta=await env.NOVEX_MEDIA.head(claims.key);if(!meta)return new Response("Not found",{status:404});
+  h.set("Content-Length",String(meta.size));h.set("Content-Range","bytes 0-"+Math.max(0,meta.size-1)+"/"+meta.size);
+  if(meta.httpEtag)h.set("ETag",meta.httpEtag);if(meta.uploaded)h.set("Last-Modified",new Date(meta.uploaded).toUTCString());
+  return new Response(null,{status:200,headers:h});
+ }
+ let obj;
+ try{obj=await env.NOVEX_MEDIA.get(claims.key,{range:request.headers.has("If-Range")?undefined:request.headers})}
+ catch(e){if(e instanceof Error&&e.message.endsWith("(10039)")){const meta=await env.NOVEX_MEDIA.head(claims.key);return new Response("Range Not Satisfiable",{status:416,headers:{"Content-Range":"bytes */"+(meta?.size||0)}})}throw e}
+ if(!obj)return new Response("Not found",{status:404});
+ obj.writeHttpMetadata(h);h.set("Content-Type","video/mp4");h.set("Accept-Ranges","bytes");h.set("Cache-Control","private, no-store");h.set("X-Content-Type-Options","nosniff");h.set("Content-Length",String(obj.range?.length??obj.size));if(obj.httpEtag)h.set("ETag",obj.httpEtag);
+ if(claims.purpose==="download"){const filename=String(claims.filename||"novex-video.mp4").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100);h.set("Content-Disposition",'attachment; filename="'+filename+'"')}
+ const range=obj.range;
+ if(range&&typeof range.offset==="number"&&typeof range.length==="number"&&range.length>0&&range.length<obj.size){h.set("Content-Range","bytes "+range.offset+"-"+(range.offset+range.length-1)+"/"+obj.size);return new Response(obj.body,{status:206,headers:h})}
+ return new Response(obj.body,{status:200,headers:h});
+}
 
 async function createUpload(request, env, auth) {
   const parsed = await readJson(request);
@@ -315,6 +359,13 @@ async function hasPremiumAccess(env, userId, token) {
   );
   return subscription || entitlement;
 }
+async function r2PlaybackFallback(env,request,title,asset,auth,body,isLimitedTimeFree,activeOffer,extra={}){
+ if(!asset.provider_object_key||!env.NOVEX_MEDIA||!env.MEDIA_SIGNING_SECRET)return json({error:"R2 playback is not configured for this asset."},503);
+ const expiresAt=Math.floor(Date.now()/1000)+3600;
+ const signed=await signMedia(env,{asset_id:asset.id,key:asset.provider_object_key,user_id:auth.user.id,title_id:title.id,episode_id:body.episode_id||null,purpose:"stream",exp:expiresAt});
+ return json({title:title.title,content_type:title.content_type,is_limited_time_free:isLimitedTimeFree,limited_time_free_ends_at:activeOffer?.ends_at||null,runtime_seconds:Number(asset.duration_seconds||title.runtime_seconds||0),playback:{mp4:new URL("/v1/media/"+asset.id+"?token="+encodeURIComponent(signed),request.url).toString(),quality:"original",adaptive:false},analytics_session_id:null,expires_at:new Date(expiresAt*1000).toISOString(),...extra});
+}
+
 async function createPlaybackToken(request, env, auth) {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
@@ -380,13 +431,8 @@ async function createPlaybackToken(request, env, auth) {
   if (!assetRes.ok) return json({ error: "Unable to load the ready video asset." }, 502);
   const asset = (await assetRes.json())[0];
   if (!asset) return json({ error: "This title does not have a ready video yet." }, 409);
-  if (asset.provider === "cloudflare_r2") {
-    if (!asset.provider_object_key || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET) return json({ error: "R2 playback is not configured for this asset." }, 503);
-    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
-    const signed = await signMedia(env, { asset_id: asset.id, key: asset.provider_object_key, user_id: auth.user.id, title_id: title.id, episode_id: body.episode_id || null, purpose: "stream", exp: expiresAt });
-    return json({ title: title.title, content_type: title.content_type, is_limited_time_free: isLimitedTimeFree, limited_time_free_ends_at: activeOffer?.ends_at || null, runtime_seconds: Number(asset.duration_seconds || title.runtime_seconds || 0), playback: { mp4: new URL("/v1/media/" + asset.id + "?token=" + encodeURIComponent(signed), request.url).toString(), quality: "original", adaptive: false }, analytics_session_id: null, expires_at: new Date(expiresAt * 1000).toISOString() });
-  }
-  if (asset.provider !== "cloudflare_stream" || !asset.provider_video_id) return json({ error: "This video asset has an unsupported storage configuration." }, 409);
+  if (asset.provider === "cloudflare_r2" && !asset.provider_video_id) return r2PlaybackFallback(env,request,title,asset,auth,body,isLimitedTimeFree,activeOffer);
+  if (!asset.provider_video_id || !(asset.provider === "cloudflare_stream" || asset.provider === "cloudflare_r2")) return json({ error: "This video asset has an unsupported storage configuration." }, 409);
   if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Stream playback is not configured." }, 503);
   const apiBase = "https://api.cloudflare.com/client/v4/accounts/" +
     encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id);
@@ -394,11 +440,19 @@ async function createPlaybackToken(request, env, auth) {
   const detailRes = await fetch(apiBase, { headers });
   if (!detailRes.ok) {
     console.error(JSON.stringify({ event: "stream_video_details_failed", status: detailRes.status }));
+    if (asset.provider === "cloudflare_r2") return r2PlaybackFallback(env,request,title,asset,auth,body,isLimitedTimeFree,activeOffer,{encoding_state:"original_fallback"});
     return json({ error: "Could not verify video processing status." }, 502);
   }
   const detailPayload = await detailRes.json();
   const video = detailPayload?.result;
-  if (!detailPayload?.success || !video?.playback?.hls) return json({ error: "Cloudflare Stream did not return playback details." }, 502);
+  if (!detailPayload?.success || !video?.playback?.hls) {
+    if (asset.provider === "cloudflare_r2") return r2PlaybackFallback(env,request,title,asset,auth,body,isLimitedTimeFree,activeOffer,{encoding_state:"original_fallback"});
+    return json({ error: "Cloudflare Stream did not return playback details." }, 502);
+  }
+  if (video.readyToStream !== true || video.status?.state !== "ready" || Number(video.status?.pctComplete || 0) < 100) {
+    if (asset.provider === "cloudflare_r2") return r2PlaybackFallback(env,request,title,asset,auth,body,isLimitedTimeFree,activeOffer,{encoding_state:video.status?.state||"processing"});
+    return json({ error: "Video processing is not complete yet. Please try again shortly." }, 409);
+  }
   if (video.requireSignedURLs !== true) {
     return json({ error: "This video is not protected by signed playback URLs. Ask an administrator to secure the asset." }, 409);
   }
@@ -694,7 +748,7 @@ async function deleteTitle(env, auth, titleId) {
   const assetsRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key&title_id=eq." + titleId, {}, auth.token);
   if (!assetsRes.ok) return json({ error: "Unable to load the content's video assets" }, 502);
   const assets = await assetsRes.json();
-  const streamIds = [...new Set(assets.filter(a => a.provider === "cloudflare_stream" && a.provider_video_id).map(a => a.provider_video_id))];
+  const streamIds = [...new Set(assets.filter(a => a.provider_video_id).map(a => a.provider_video_id))];
   const r2Assets = assets.filter(a => a.provider === "cloudflare_r2" && a.provider_object_key);
   let deletedStreamVideos = 0, deletedR2Objects = 0;
 
@@ -767,7 +821,7 @@ async function deleteVideoAsset(env, auth, assetId) {
   const assetRes = await sb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key,title_id&id=eq." + assetId, {}, auth.token);
   if (!assetRes.ok) return json({ error: "Unable to load the video asset" }, 502);
   const asset = (await assetRes.json())[0]; if (!asset) return json({ error: "Uploaded video asset not found" }, 404);
-  if (asset.provider === "cloudflare_stream" && asset.provider_video_id) {
+  if (asset.provider_video_id) {
     if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ error: "Stream deletion is not configured; the upload record was kept." }, 503);
     const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(asset.provider_video_id), { method: "DELETE", headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN } });
     if (response.status !== 404) { const payload = await response.json().catch(() => ({})); if (!response.ok || payload?.success === false) return json({ error: "Cloudflare Stream could not delete this video. Its Novex record was kept." }, 502); }
@@ -820,10 +874,10 @@ async function uploadStatus(env, auth, jobId) {
   const jobs = await jobRes.json();
   const job = jobs[0];
   if (!job) return json({ error: "Upload job not found" }, 404);
-  const assetRes = await sb(env, "/rest/v1/video_assets?select=provider,provider_object_key,file_size_bytes&id=eq." + job.video_asset_id, {}, auth.token);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=provider,provider_video_id,provider_object_key,file_size_bytes&id=eq." + job.video_asset_id, {}, auth.token);
   if (assetRes.ok) {
     const asset = (await assetRes.json())[0];
-    if (asset?.provider === "cloudflare_r2") {
+    if (asset?.provider === "cloudflare_r2" && !asset.provider_video_id) {
       const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
       if (object && object.size === asset.file_size_bytes && job.status !== "completed") {
         await updateRow(env, "video_assets", job.video_asset_id, { processing_status: "ready", available_qualities: ["original"] }, auth.token);
@@ -844,16 +898,15 @@ async function uploadStatus(env, auth, jobId) {
   if (!payload?.success || !video) return json({ job, message: "Stream did not return video details" }, 502);
   const failed = video.status?.state === "error";
   const ready = video.readyToStream === true;
-  const assetStatus = failed ? "error" : ready ? "ready" : "processing";
-  const jobStatus = failed ? "failed" : ready ? "completed" : "processing";
-  const assetInfoRes = await sb(env, "/rest/v1/video_assets?select=title_id,episode_id,asset_kind&id=eq." + job.video_asset_id, {}, auth.token);
+  const assetInfoRes = await sb(env, "/rest/v1/video_assets?select=title_id,episode_id,asset_kind,provider,provider_object_key&id=eq." + job.video_asset_id, {}, auth.token);
   if (!assetInfoRes.ok) return json({ error: "Unable to load the uploaded asset record." }, 502);
   const assetInfo = (await assetInfoRes.json())[0];
-  const assetPatch = {
-    processing_status: assetStatus,
-    duration_seconds: Number.isFinite(video.duration) ? Math.round(video.duration) : null
-  };
-  if (assetInfo?.asset_kind === "main" && failed) assetPatch.is_primary = false;
+  const hasR2Fallback = assetInfo?.provider === "cloudflare_r2" && Boolean(assetInfo.provider_object_key);
+  const assetStatus = failed ? (hasR2Fallback ? "ready" : "error") : (ready || hasR2Fallback ? "ready" : "processing");
+  const jobStatus = failed ? (hasR2Fallback ? "completed" : "failed") : (ready ? "completed" : "processing");
+  const assetPatch = { processing_status: assetStatus, duration_seconds: Number.isFinite(video.duration) ? Math.round(video.duration) : null };
+  if (failed && hasR2Fallback) assetPatch.provider_video_id = null;
+  if (assetInfo?.asset_kind === "main" && failed && !hasR2Fallback) assetPatch.is_primary = false;
   if (assetInfo?.asset_kind === "main" && ready) {
     const primaryQuery = new URLSearchParams({
       title_id: "eq." + assetInfo.title_id,
@@ -870,17 +923,21 @@ async function uploadStatus(env, auth, jobId) {
     if (!clearPrevious.ok) return json({ error: "The new main video is ready, but the previous primary asset could not be switched safely." }, 502);
     assetPatch.is_primary = true;
   }
-  const jobPatch = { status: jobStatus, error_message: failed ? (video.status?.errorReasonText || "Stream processing failed") : null };
+  const reason = video.status?.errorReasonText || "Stream processing failed";
+  const jobPatch = { status: jobStatus, error_message: failed ? (hasR2Fallback ? "Adaptive encoding failed; original MP4 remains available: " + reason : reason) : null, ...(failed && hasR2Fallback ? { provider_upload_id: null } : {}) };
   if (!await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token)) return json({ error: "Could not save the latest video processing state." }, 502);
   await updateRow(env, "novex_upload_jobs", job.id, jobPatch, auth.token);
+  if (failed && hasR2Fallback && job.provider_upload_id) await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), { method: "DELETE", headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN } }).catch(() => {});
   const captions = ready ? await ensureEnglishCaptions(env, job.provider_upload_id) : null;
   return json({
     job: { ...job, status: jobStatus, error_message: jobPatch.error_message },
     video: {
-      ready_to_stream: ready,
+      ready_to_stream: ready || hasR2Fallback,
       processing_state: video.status?.state || "unknown",
       duration_seconds: video.duration || null,
       thumbnail: video.thumbnail || null,
+      adaptive_streaming: ready,
+      original_fallback: hasR2Fallback,
       captions
     }
   });
@@ -965,7 +1022,7 @@ export default {
       const r2Complete = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})\/r2\/complete$/i);
       if (r2Complete && request.method === "POST") { const access = await requireContentTeam(request, env); if (access.error) return cors(access.error, origin); return cors(await completeR2(request, env, access.auth, r2Complete[1]), origin); }
       const r2Media = url.pathname.match(/^\/v1\/media\/([0-9a-f-]{36})$/i);
-      if (r2Media && request.method === "GET") return cors(await serveR2(request, env, r2Media[1]), origin);
+      if (r2Media && ["GET","HEAD"].includes(request.method)) return cors(await serveR2(request, env, r2Media[1]), origin);
       const statusMatch = url.pathname.match(/^\/v1\/admin\/uploads\/([0-9a-f-]{36})$/i);
       if (statusMatch && request.method === "GET") {
         const access = await requireContentTeam(request, env);
