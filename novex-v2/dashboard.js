@@ -53,7 +53,7 @@ async function saveRating(titleId,rating,button){button.disabled=true;try{const{
 const PLAYER_DEVICE_KEY="novex_player_device_mode";
 function detectPlayerDevice(){
  const ua=navigator.userAgent||"";
- if(/SmartTV|Smart-TV|GoogleTV|Google TV|HbbTV|Tizen|Web0S|webOS|NetCast|AppleTV|AFT[A-Z0-9]|BRAVIA|Viera|Roku|Hisense|VIDAA|Philips.*TV/i.test(ua))return "tv";
+ if(/SmartTV|Smart-TV|SMART-TV|Android TV|GoogleTV|Google TV|HbbTV|Tizen|Web0S|webOS|NetCast|AppleTV|AFT[A-Z0-9]|BRAVIA|Viera|Roku|Hisense|VIDAA|Philips.*TV/i.test(ua))return "tv";
  const mobileUA=/Android|iPhone|iPod|Mobile|Windows Phone|IEMobile/i.test(ua);
  const compact=window.matchMedia?.("(max-width: 760px)").matches||false;
  const touch=window.matchMedia?.("(pointer: coarse)").matches||navigator.maxTouchPoints>1;
@@ -137,6 +137,7 @@ function clearVideo(){
  video.pause();
  if(activeHls){activeHls.destroy();activeHls=null}
  resetSubtitleControls();
+ const quality=$("playerQualitySelect");if(quality){quality.replaceChildren();const auto=document.createElement("option");auto.value="-1";auto.textContent="Auto";quality.append(auto);quality.disabled=true}
  video.removeAttribute("src");
  video.load();
 }
