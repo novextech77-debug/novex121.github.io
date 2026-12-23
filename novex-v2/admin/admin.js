@@ -146,7 +146,7 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
   await populateUploadEpisodes();return;
  }
  const selectedSeason=seasonRows.find(x=>x.id===seasonId);
- const episodeResult=seasonRows.length?await db.from("episodes").select("id,season_id,episode_number,title,description,runtime_seconds,release_date").in("season_id",seasonRows.map(x=>x.id)): {data:[],error:null};
+ const episodeResult=seasonRows.length?await db.from("episodes").select("id,season_id,episode_number,title,description,runtime_seconds,release_date,is_published").in("season_id",seasonRows.map(x=>x.id)): {data:[],error:null};
  if(episodeResult.error){$("episodeList").textContent="Could not load episodes: "+episodeResult.error.message;return}
  const allEpisodes=episodeResult.data||[],episodes=allEpisodes.filter(x=>x.season_id===seasonId),episodeIds=episodes.map(x=>x.id);
  let assets=[];
@@ -162,7 +162,7 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
  const episodeTable=episodes.length?"<div class='episode-section'><h4>"+(selectedSeason?.season_number===0?"Specials":"Season "+selectedSeason?.season_number)+" episodes</h4><table><thead><tr><th>EPISODE</th><th>TITLE</th><th>RUNTIME</th><th>MAIN VIDEO</th><th>ACTIONS</th></tr></thead><tbody>"+episodes.map(ep=>{
   const epAssets=assets.filter(a=>a.episode_id===ep.id),main=epAssets.filter(a=>a.asset_kind==="main"&&a.is_primary);
   const state=main.some(a=>a.processing_status==="ready")?"Ready":main.length?main.map(a=>a.processing_status).join(", "):"Not uploaded";
-  return "<tr><td>E"+String(ep.episode_number).padStart(2,"0")+"</td><td><b>"+esc(ep.title)+"</b>"+(ep.release_date?"<div class='muted'>"+esc(ep.release_date)+"</div>":"")+"</td><td>"+(ep.runtime_seconds?Math.round(ep.runtime_seconds/60)+" min":"—")+"</td><td><span class='pill "+(state==="Ready"?"verified":"draft")+"'>"+esc(state)+"</span></td><td><button class='outline episode-edit' data-id='"+esc(ep.id)+"' type='button'>Edit</button> <button class='outline danger episode-delete' data-id='"+esc(ep.id)+"' type='button' "+(epAssets.length?"disabled title='Remove or archive linked video assets first'":"")+">Delete</button></td></tr>";
+  return "<tr><td>E"+String(ep.episode_number).padStart(2,"0")+"</td><td><b>"+esc(ep.title)+"</b>"+(ep.release_date?"<div class='muted'>"+esc(ep.release_date)+"</div>":"")+"</td><td>"+(ep.runtime_seconds?Math.round(ep.runtime_seconds/60)+" min":"—")+"</td><td><span class='pill "+(state==="Ready"?"verified":"draft")+"'>"+esc(state)+"</span></td><td>"+(state==="Ready"?(ep.is_published?"<span class='pill published'>Published</span> <button class='outline episode-unpublish' data-id='"+esc(ep.id)+"' type='button'>Unpublish</button>":"<button class='outline episode-publish' data-id='"+esc(ep.id)+"' type='button' "+(titles.find(t=>t.id===titleId)?.status!=="published"?"disabled title='Publish the series title first'":"")+">Publish episode</button>"):"<span class='muted'>Awaiting ready video</span>")+" <button class='outline episode-edit' data-id='"+esc(ep.id)+"' type='button'>Edit</button> <button class='outline danger episode-delete' data-id='"+esc(ep.id)+"' type='button' "+(epAssets.length?"disabled title='Remove or archive linked video assets first'":"")+">Delete</button></td></tr>";
  }).join("")+"</tbody></table></div>":"<p class='muted'>No episodes in this season yet.</p>";
  $("episodeList").innerHTML=seasonTable+episodeTable;
  $("episodeList").querySelectorAll(".season-edit").forEach(button=>button.onclick=async()=>{
@@ -186,6 +186,18 @@ if(!titleId){seasonSelect.innerHTML="<option value=''>Add a series first</option
   const result=await db.from("seasons").delete().eq("id",season.id);
   if(result.error)return toast("Season could not be deleted: "+result.error.message);
   toast("Season deleted.");await renderEpisodeManager();
+ });
+ $("episodeList").querySelectorAll(".episode-publish,.episode-unpublish").forEach(button=>button.onclick=async()=>{
+  const ep=episodes.find(x=>x.id===button.dataset.id);if(!ep)return;
+  const publish=button.classList.contains("episode-publish");
+  if(publish&&titles.find(t=>t.id===titleId)?.status!=="published")return toast("Publish the series title first.");
+  const ready=assets.some(a=>a.episode_id===ep.id&&a.asset_kind==="main"&&a.is_primary&&a.processing_status==="ready");
+  if(publish&&!ready)return toast("This episode's main video is not ready yet.");
+  button.disabled=true;
+  const result=await db.from("episodes").update({is_published:publish}).eq("id",ep.id).select("id").maybeSingle();
+  if(result.error){button.disabled=false;return toast("Episode publication failed: "+result.error.message)}
+  toast(publish?"Episode published and available to viewers.":"Episode unpublished.");
+  await renderEpisodeManager();
  });
  $("episodeList").querySelectorAll(".episode-edit").forEach(button=>button.onclick=async()=>{
   const ep=episodes.find(x=>x.id===button.dataset.id);if(!ep)return;
