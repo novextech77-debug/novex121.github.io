@@ -98,3 +98,135 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
  #watchDialog[data-device="phone"] .episode-rail{overflow-y:auto;border-top:0;border-left:1px solid #30313b}
 }
 @media(prefers-reduced-motion:reduce){#playerFullscreen{transition:none}}
+
+
+/* Novex Stream — clean theatre player */
+.watch-dialog.novex-player{
+ position:fixed;inset:0;margin:auto;
+ width:min(1480px,calc(100vw - 64px));
+ height:min(900px,calc(100dvh - 64px));
+ max-width:none;max-height:none;
+ display:none;grid-template-rows:68px minmax(0,1fr);
+ overflow:hidden;border:1px solid #292b34;border-radius:14px;
+ background:#090a0e;box-shadow:0 32px 120px #000e
+}
+.watch-dialog.novex-player[open]{display:grid}
+.watch-dialog.novex-player::backdrop{background:#030408eF;backdrop-filter:blur(10px)}
+.novex-player .watch-header{
+ min-height:68px;padding:0 22px;background:#101117;
+ border-bottom:1px solid #ffffff10
+}
+.novex-player .watch-header:after{display:none}
+.player-brand{gap:12px}
+.player-live-dot{width:7px;height:7px;box-shadow:0 0 0 4px #ed3c4b18}
+.novex-player .watch-header small{font-size:8px;letter-spacing:2px}
+.novex-player .watch-header h2{font-size:16px;font-weight:700}
+.player-header-right{gap:9px}
+.player-secure{font-size:8px;letter-spacing:1.1px}
+.player-device-label{padding:7px 9px;border-color:#30323c;background:#171820;color:#bfc1ca;font-size:8px}
+.player-header-right>button,#playerFullscreen{
+ width:36px;height:36px;border:1px solid #30323c;border-radius:8px;
+ background:#191a22;color:#e9e9ed;transition:background .18s,border-color .18s
+}
+.player-header-right>button:hover,#playerFullscreen:hover{
+ transform:none;border-color:#555864;background:#242630
+}
+.player-layout{
+ grid-template-columns:minmax(0,1fr) 310px;
+ min-height:0;height:100%;overflow:hidden
+}
+.player-main{
+ display:flex;flex-direction:column;min-width:0;min-height:0;
+ overflow-y:auto;overscroll-behavior:contain;
+ padding:20px 22px 18px;background:#090a0e
+}
+.player-main::-webkit-scrollbar,.episode-rail::-webkit-scrollbar{width:5px}
+.player-main::-webkit-scrollbar-thumb,.episode-rail::-webkit-scrollbar-thumb{background:#30323b;border-radius:8px}
+.video-stage{
+ flex:none;width:100%;aspect-ratio:16/9;min-height:0;max-height:none;
+ border:0;border-radius:8px;background:#000;box-shadow:none
+}
+.novex-player video{display:block;width:100%;height:100%;max-height:none;aspect-ratio:16/9;object-fit:contain}
+.video-corner-mark,.video-live-label{display:none}
+.player-below{padding:17px 1px 0}
+.player-title-block{align-items:center}
+.player-title-block>div:first-child>span{font-size:8px;letter-spacing:1.7px;color:#e45a67}
+.player-title-block h3{margin-top:5px;font-size:20px;letter-spacing:-.45px}
+.player-quality{gap:7px}
+.player-quality b{border-color:#343641;color:#c7c8d0}
+.player-below>p{margin-top:8px;color:#92949f;font-size:11px;line-height:1.6}
+.player-utility{gap:10px;padding:14px 0 0}
+.player-device-tools{gap:8px}
+.player-device-tools label{gap:6px;color:#858895;font-size:8px;letter-spacing:.7px}
+.player-device-tools select{
+ min-height:33px;padding:0 10px;border-color:#30323c;border-radius:6px;
+ background:#14151c;color:#dedfe5;font-size:10px
+}
+.novex-player #subtitleControls{margin:0}
+.novex-player #watchStatus{
+ min-width:150px;padding:8px 10px;border:0;border-left:2px solid #343641;
+ border-radius:0;background:#111219;color:#858895;font-size:9px
+}
+.episode-rail{
+ gap:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+ padding:21px 18px;background:#101117;border-left:1px solid #252730
+}
+.episode-rail-heading{gap:6px;padding-bottom:14px}
+.episode-rail-heading small{font-size:8px;letter-spacing:1.7px}
+.episode-rail-heading strong{font-size:15px;letter-spacing:-.2px}
+.episode-rail-heading span{font-size:10px}
+.player-title-art{
+ height:126px;margin:14px 0;border:1px solid #ffffff14;
+ border-radius:7px;box-shadow:none
+}
+.player-title-art:before{font-size:105px}
+.player-title-art>span{font-size:9px;letter-spacing:3px}
+.episode-controls-wrap{padding-bottom:14px}
+.novex-player #episodeControls{gap:9px}
+.episode-picker-heading{margin-bottom:1px}
+.novex-player #episodeControls label{font-size:8px;letter-spacing:1px}
+.novex-player #episodeControls select{min-height:42px;background:#171820;border-color:#30323c;font-size:10px}
+.novex-player #playSelectedEpisode{
+ min-height:42px;background:#e93648;box-shadow:none;font-size:10px
+}
+.novex-player #playSelectedEpisode:hover{filter:brightness(1.07);transform:none}
+.novex-player #downloadSelectedEpisode{min-height:38px;background:transparent;border-color:#30323c;font-size:9px}
+.movie-controls{gap:6px;padding:12px;background:#15161d;border-color:#292b34}
+.movie-controls span{font-size:8px}
+.movie-controls b{font-size:12px}
+.movie-controls p{font-size:9px}
+.player-rail-note{display:none}
+@media(max-width:900px){
+ .watch-dialog.novex-player{width:calc(100vw - 28px);height:calc(100dvh - 28px)}
+ .player-layout{grid-template-columns:minmax(0,1fr) 275px}
+ .player-main{padding:14px}
+ .episode-rail{padding:17px 14px}
+}
+@media(max-width:680px){
+ .watch-dialog.novex-player{
+  inset:0;width:100vw;height:100dvh;margin:0;border:0;border-radius:0;
+  grid-template-rows:60px minmax(0,1fr)
+ }
+ .novex-player .watch-header{min-height:60px;padding:0 13px}
+ .novex-player .watch-header h2{font-size:13px}
+ .player-secure{display:none}
+ .player-header-right{gap:6px}
+ .player-device-label{display:none}
+ .player-layout{display:flex;flex-direction:column;overflow-y:auto}
+ .player-main{display:block;overflow:visible;padding:10px 10px 13px}
+ .video-stage{width:100%;aspect-ratio:16/9;border-radius:6px}
+ .novex-player video{height:100%;max-height:none}
+ .player-below{padding:13px 2px 0}
+ .player-title-block h3{font-size:17px}
+ .player-below>p{font-size:10px}
+ .player-utility{padding-top:11px}
+ .player-device-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .player-device-tools label{display:flex;flex-direction:column;align-items:stretch;gap:5px;font-size:7px}
+ .player-device-tools select{width:100%;max-width:none;min-height:38px}
+ .episode-rail{display:block;overflow:visible;padding:15px 13px 22px;border:0;border-top:1px solid #252730}
+ .episode-rail-heading strong{font-size:14px}
+ .player-title-art{height:105px;margin:11px 0}
+}
+@media(prefers-reduced-motion:reduce){
+ .player-header-right>button,#playerFullscreen,.novex-player #playSelectedEpisode{transition:none}
+}
