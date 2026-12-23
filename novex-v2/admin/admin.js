@@ -398,8 +398,8 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
  const token=data.session.access_token;
  $("uploadSubmit").disabled=true;$("resumeUpload").disabled=true;$("mediaProgress").hidden=false;
  $("mediaStatus").textContent=recovery?"Checking the saved upload…":"Preparing secure upload…";
+ let saved=recovery;
  try{
-  let saved=recovery;
   if(provider==="cloudflare_r2"){
    if(!/\.mp4$/i.test(file.name))throw new Error("R2 uploads currently accept MP4 files only.");
    if(saved&&(file.name!==saved.fileName||file.size!==saved.fileSize||file.lastModified!==saved.fileLastModified))throw new Error("Select the exact same video file you originally uploaded.");
