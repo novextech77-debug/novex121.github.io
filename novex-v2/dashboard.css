@@ -8,90 +8,88 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
 /* Catalogue and rails */.catalogue{position:relative;z-index:2;margin-top:-12px;padding:0 clamp(18px,4vw,58px) 65px}.heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:10px 0 22px}.heading label{color:#ed5967;font-size:9px;font-weight:800;letter-spacing:2px}.heading h2{margin:5px 0 0;font:700 clamp(21px,2.4vw,29px) Manrope;letter-spacing:-.7px}.filters{display:flex;gap:6px;flex-wrap:wrap}.filter{padding:8px 14px;border:1px solid transparent;border-radius:20px;background:transparent;color:#a8a9b2;font-size:11px}.filter:hover,.filter.active{border-color:#74313a;background:#29151a;color:#fff}#status{margin:0 0 12px;color:#81838f;font-size:11px}#grid{display:block;min-width:0}.title-shelf{margin:28px 0 34px;min-width:0}.title-shelf h3{margin:0 0 13px;color:#f5f5f7;font:700 18px Manrope;letter-spacing:-.35px}.shelf-track{display:flex;gap:15px;overflow-x:auto;overflow-y:hidden;padding:3px 3px 15px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#373943 transparent}.shelf-track .card{flex:0 0 164px;width:164px;scroll-snap-align:start}.card{min-width:0;display:flex;flex-direction:column;gap:7px;padding:0 0 2px;border:0;background:transparent;color:var(--text)}.poster{position:relative;width:100%;aspect-ratio:2/3;display:grid;place-items:center;overflow:hidden;border:1px solid #ffffff12;border-radius:7px;background:linear-gradient(145deg,#252630,#12131a);color:#ffffff80;font:800 40px Manrope;box-shadow:0 7px 22px #0005;transition:transform .22s ease,box-shadow .22s ease,border-color .22s}.card:hover .poster{transform:scale(1.035);border-color:#ffffff38;box-shadow:0 12px 28px #0009}.card .title{overflow:hidden;color:#f0f0f3;font-size:12px;font-weight:700;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}.card .meta{color:#9294a0;font-size:10px;line-height:1.45}.rating-summary{color:var(--gold);font-size:10px}.rating-controls{display:flex;gap:2px}.rating-controls .star{padding:0 2px;border:0;background:transparent;color:#555761;font-size:15px}.rating-controls .star.selected{color:#f2c56b}.saved-actions{display:flex;gap:5px;flex-wrap:wrap}.saved-actions .save-toggle{flex:1;min-width:0;padding:7px 5px;border:1px solid #393a45;border-radius:5px;background:#171820;color:#c8c9d0;font-size:9px;white-space:nowrap}.saved-actions .save-toggle:hover{border-color:#a3414c;color:white}.watch-now,.download-now{width:100%;padding:9px 10px;border:1px solid #4a2b32;border-radius:5px;background:#28171c;color:#fff;font-size:10px;font-weight:700;transition:.18s}.watch-now:hover{border-color:var(--red);background:#3a1c24}.download-now{border-color:#294438;background:#14231d;color:#b8e8cb}.download-now:hover{background:#1b3327}.limited-free-badge{align-self:flex-start;padding:4px 6px;border-radius:3px;background:#263a2d;color:#b7edc8;font-size:8px;font-weight:800;letter-spacing:.5px}.shelf-track::-webkit-scrollbar{height:5px}.shelf-track::-webkit-scrollbar-thumb{background:#373943;border-radius:8px}.shelf-track::-webkit-scrollbar-track{background:transparent}
 /* Non-home library pages: clean responsive poster grid */#grid:not(:has(.title-shelf)){display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:25px 17px}#grid:not(:has(.title-shelf)) .card{width:100%;max-width:230px}#grid:not(:has(.title-shelf)) .poster{aspect-ratio:2/3}#grid:not(:has(.title-shelf)) .card .title{font-size:13px}.empty{max-width:520px;margin:65px auto;padding:42px 28px;text-align:center;border:1px solid #292b35;border-radius:12px;background:#111219}.empty[hidden]{display:none}.empty>b{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 16px;border-radius:50%;background:#2b171c;color:#ff6976;font-size:22px}.empty h3{margin:0 0 8px;font:700 19px Manrope}.empty p{margin:0;color:#9294a0;font-size:12px;line-height:1.7}.empty button{cursor:pointer}
 /* Footer */footer{display:flex;gap:15px;align-items:center;padding:24px clamp(18px,4vw,58px);border-top:1px solid #ffffff10;color:#777986;font-size:10px;letter-spacing:.6px}footer span{margin-left:auto;color:#555762}footer a{color:#b5b6c0}footer a:hover{color:white}
-/* Novex Stream — Theatre Player 2.0 */
+/* Novex Stream — Premium Cinema Player */
 .watch-dialog.novex-player{
- width:min(1540px,calc(100vw - 40px));height:min(920px,calc(100dvh - 40px));
- max-width:none;max-height:none;padding:0;overflow:hidden;
- border:1px solid #292b35;border-radius:16px;background:#090a0e;
- box-shadow:0 36px 120px #000e;color:var(--text)
+ position:fixed;inset:0;margin:auto;width:min(1520px,calc(100vw - 48px));height:min(940px,calc(100dvh - 48px));
+ max-width:none;max-height:none;padding:0;display:none;grid-template-rows:72px minmax(0,1fr);
+ overflow:hidden;border:1px solid #292b35;border-radius:18px;background:#090a0f;color:#f6f6f8;
+ box-shadow:0 36px 130px #000f
 }
-.watch-dialog.novex-player::backdrop{background:#030408ed;backdrop-filter:blur(12px)}
-.novex-player .watch-header{
- position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
- min-height:66px;padding:0 24px;margin:0;background:#101117;
- border-bottom:1px solid #ffffff12
-}
-.player-brand{display:flex;align-items:center;gap:12px;min-width:0}
-.player-live-dot{width:7px;height:7px;flex:none;border-radius:50%;background:#ed4050;box-shadow:0 0 0 4px #ed40501c,0 0 15px #ed405080}
-.novex-player .watch-header small{display:block;color:#e45a67;font-size:8px;letter-spacing:2px;font-weight:800}
-.novex-player .watch-header h2{overflow:hidden;margin:4px 0 0;font:700 15px Manrope;white-space:nowrap;text-overflow:ellipsis}
-.player-header-right{display:flex;align-items:center;gap:10px}
-.player-secure{display:inline-flex;align-items:center;gap:7px;color:#a4a6b0;font-size:8px;letter-spacing:1.2px;font-weight:800}
-.player-secure i{width:6px;height:6px;border-radius:50%;background:#51c994;box-shadow:0 0 9px #51c99480}
-.player-device-label{padding:7px 10px;border:1px solid #30323c;border-radius:5px;background:#171820;color:#bfc1ca;font-size:8px;letter-spacing:.7px;font-weight:800}
-.player-header-right>button,#playerFullscreen{
- display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid #30323c;
- border-radius:7px;background:#191a22;color:#f1f1f4;font-size:19px;transition:.18s
-}
-.player-header-right>button:hover,#playerFullscreen:hover{border-color:#555966;background:#252731}
-.player-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;height:calc(100% - 66px);min-height:0;overflow:hidden}
-.player-main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;padding:22px 24px 20px;background:#090a0e;overscroll-behavior:contain}
+.watch-dialog.novex-player[open]{display:grid}
+.watch-dialog.novex-player::backdrop{background:#020307ed;backdrop-filter:blur(14px)}
+.novex-player .watch-header{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:72px;padding:0 25px;margin:0;background:linear-gradient(105deg,#171820,#101117 58%,#0d0e13);border-bottom:1px solid #ffffff12}
+.player-brand{display:flex;align-items:center;gap:13px;min-width:0}
+.player-live-dot{width:8px;height:8px;flex:none;border-radius:50%;background:#ed4050;box-shadow:0 0 0 5px #ed40501c,0 0 18px #ed405080}
+.novex-player .watch-header small{display:block;color:#e45a67;font-size:8px;font-weight:800;letter-spacing:2px}
+.novex-player .watch-header h2{overflow:hidden;margin:5px 0 0;color:#f7f7f9;font:700 16px Manrope;letter-spacing:-.25px;white-space:nowrap;text-overflow:ellipsis}
+.player-header-right{display:flex;align-items:center;gap:10px;flex:none}
+.player-secure{display:inline-flex;align-items:center;gap:7px;color:#9294a0;font-size:8px;font-weight:800;letter-spacing:1px;white-space:nowrap}
+.player-secure i{width:6px;height:6px;border-radius:50%;background:#54c98c;box-shadow:0 0 9px #54c98c80}
+.player-device-label{padding:7px 9px;border:1px solid #30323c;border-radius:6px;background:#171820;color:#c6c7cf;font-size:8px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+.player-header-right>button,#playerFullscreen{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid #353742;border-radius:9px;background:#1a1b23;color:#f1f1f4;font-size:20px;transition:background .18s,border-color .18s}
+.player-header-right>button:hover,#playerFullscreen:hover{border-color:#686a76;background:#292b35}
+.player-layout{display:grid;grid-template-columns:minmax(0,1fr) 318px;min-width:0;min-height:0;height:100%;overflow:hidden}
+.player-main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px 24px 24px;background:radial-gradient(ellipse at 50% 0%,#151620 0%,#0a0b10 52%)}
 .player-main::-webkit-scrollbar,.episode-rail::-webkit-scrollbar{width:5px}
-.player-main::-webkit-scrollbar-thumb,.episode-rail::-webkit-scrollbar-thumb{background:#30323b;border-radius:9px}
-.video-stage{position:relative;display:grid;place-items:center;flex:none;width:100%;aspect-ratio:16/9;min-height:0;overflow:hidden;border:1px solid #252630;border-radius:9px;background:#000;box-shadow:0 14px 38px #0008}
+.player-main::-webkit-scrollbar-thumb,.episode-rail::-webkit-scrollbar-thumb{background:#343640;border-radius:8px}
+.video-stage{position:relative;display:grid;place-items:center;flex:none;width:100%;aspect-ratio:16/9;min-height:0;overflow:hidden;border:1px solid #282a34;border-radius:10px;background:#000;box-shadow:0 18px 48px #0009}
 .novex-player video{display:block;width:100%;height:100%;max-height:none;aspect-ratio:16/9;object-fit:contain;background:#000}
 .video-corner-mark,.video-live-label{display:none}
 .player-below{padding:20px 2px 0}
-.player-title-block{display:flex;align-items:center;justify-content:space-between;gap:18px}
-.player-title-block>div:first-child>span{color:#e75a67;font-size:8px;font-weight:800;letter-spacing:1.8px}
-.player-title-block h3{margin:5px 0 0;color:#f7f7f9;font:700 22px Manrope;letter-spacing:-.7px}
-.player-quality{display:flex;align-items:center;gap:8px;color:#777a86;font-size:8px;font-weight:800;letter-spacing:1px}
-.player-quality b{padding:5px 7px;border:1px solid #3c3e49;border-radius:4px;color:#d9dae0;font-size:9px}
-.player-below>p{max-width:850px;margin:10px 0 0;color:#999ba6;font-size:11px;line-height:1.7}
-.player-utility{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:17px 0 0}
-.player-device-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.player-device-tools label{display:flex;align-items:center;gap:7px;color:#858895;font-size:8px;font-weight:800;letter-spacing:.8px}
-.player-device-tools select{
- min-height:34px;padding:0 10px;border:1px solid #30323c;border-radius:6px;
- background:#14151c;color:#e3e4e9;font-size:10px
-}
-.novex-player #subtitleControls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0}
+.player-title-block{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.player-title-block>div:first-child>span{color:#e95b69;font-size:8px;font-weight:800;letter-spacing:1.8px}
+.player-title-block h3{margin:6px 0 0;color:#f7f7f9;font:700 22px Manrope;letter-spacing:-.65px}
+.player-quality{display:flex;align-items:center;gap:8px;color:#828490;font-size:8px;font-weight:800;letter-spacing:1px;white-space:nowrap}
+.player-quality b{padding:5px 8px;border:1px solid #42444f;border-radius:5px;color:#e0e1e6;font-size:9px}
+.player-below>p{max-width:850px;margin:10px 0 0;color:#a0a1ab;font-size:11px;line-height:1.7}
+.player-utility{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:17px 0 0}
+.player-device-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.player-device-tools label{display:flex;align-items:center;gap:7px;color:#898b97;font-size:8px;font-weight:800;letter-spacing:.8px}
+.player-device-tools select{min-height:36px;max-width:150px;padding:0 10px;border:1px solid #343641;border-radius:7px;background:#171820;color:#e6e7eb;font-size:10px}
+.player-device-tools select:disabled{opacity:.45}
+.novex-player #subtitleControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
 .novex-player #subtitleControls[hidden],.novex-player #episodeControls[hidden]{display:none}
-.novex-player #subtitleToggle,.novex-player #subtitleTrackSelect{padding:8px 11px;border:1px solid #343641;border-radius:6px;background:#171820;color:#eee;font-size:10px}
-.novex-player #subtitleStatus{color:#858895;font-size:9px}
-.novex-player #watchStatus{flex:1;min-width:180px;margin:0;padding:9px 11px;border:1px solid #252731;border-left:2px solid #555966;border-radius:5px;background:#111219;color:#9295a1;font-size:9px;line-height:1.5}
-.episode-rail{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;padding:22px 19px;background:#101117;border-left:1px solid #252731;overscroll-behavior:contain}
-.episode-rail-heading{display:flex;flex-direction:column;gap:6px;padding:0 0 16px;border-bottom:1px solid #ffffff12}
-.episode-rail-heading small{color:#e45a67;font-size:8px;letter-spacing:1.8px;font-weight:800}
-.episode-rail-heading strong{color:#f5f5f7;font:700 16px Manrope;letter-spacing:-.3px}
-.episode-rail-heading span{color:#858895;font-size:10px;line-height:1.6}
-.player-title-art{position:relative;flex:none;height:150px;overflow:hidden;margin:16px 0;border:1px solid #ffffff18;border-radius:8px;background-color:#20131a;background-position:center 35%;background-size:cover}
-.player-title-art:before{content:"N";position:absolute;right:14px;top:0;color:#ffffff18;font:800 118px Manrope;line-height:1}
-.player-title-art>span{position:absolute;left:13px;bottom:12px;color:white;font:800 9px Manrope;letter-spacing:3px;text-shadow:0 2px 8px #000}
-.player-art-shade{position:absolute;inset:0;background:linear-gradient(0deg,#08090de8,transparent 80%),linear-gradient(90deg,#08090d55,transparent)}
+.novex-player #subtitleToggle,.novex-player #subtitleTrackSelect{min-height:34px;padding:0 11px;border:1px solid #383a45;border-radius:7px;background:#171820;color:#e7e8ec;font-size:10px}
+.novex-player #subtitleToggle:disabled{opacity:.5}
+.novex-player #subtitleStatus{color:#898b97;font-size:9px}
+.novex-player #watchStatus{flex:1;min-width:180px;margin:0;padding:9px 11px;border:1px solid #292b35;border-left:2px solid #565965;border-radius:6px;background:#111219;color:#a0a1ab;font-size:9px;line-height:1.5}
+.episode-rail{display:flex;flex-direction:column;gap:0;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px 19px;background:#111219;border-left:1px solid #292b35}
+.episode-rail-heading{display:flex;flex-direction:column;gap:7px;padding:0 0 17px;border-bottom:1px solid #ffffff12}
+.episode-rail-heading small{color:#e45a67;font-size:8px;font-weight:800;letter-spacing:1.7px}
+.episode-rail-heading strong{color:#f4f4f7;font:700 16px Manrope;letter-spacing:-.25px}
+.episode-rail-heading span{color:#9294a0;font-size:10px;line-height:1.6}
+.player-title-art{position:relative;flex:none;height:150px;overflow:hidden;margin:16px 0;border:1px solid #ffffff18;border-radius:9px;background-color:#21151b;background-position:center 35%;background-size:cover}
+.player-title-art:before{content:"N";position:absolute;top:0;right:13px;color:#ffffff19;font:800 116px Manrope;line-height:1}
+.player-title-art>span{position:absolute;left:13px;bottom:12px;color:#fff;font:800 9px Manrope;letter-spacing:3px;text-shadow:0 2px 9px #000}
+.player-art-shade{position:absolute;inset:0;background:linear-gradient(0deg,#08090df0,transparent 82%),linear-gradient(90deg,#08090d55,transparent)}
 .episode-controls-wrap{padding:0 0 18px}
 .novex-player #episodeControls{display:flex;flex-direction:column;gap:10px;margin:0}
 .episode-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.novex-player #episodeControls label{color:#bfc1ca;font-size:8px;letter-spacing:1.3px;font-weight:800}
-.episode-picker-heading span{color:#777a86;font-size:9px}
-.novex-player #episodeControls select{width:100%;min-height:43px;padding:0 11px;border:1px solid #343641;border-radius:7px;background:#191a22;color:#f2f2f5;font-size:10px}
-.novex-player #playSelectedEpisode{min-height:43px;padding:0 12px;border:0;border-radius:7px;background:linear-gradient(100deg,#ef394b,#ce263b);box-shadow:0 6px 18px #e9364825;color:#fff;font-size:10px;font-weight:800;transition:filter .18s}
+.novex-player #episodeControls label{color:#c4c5cd;font-size:8px;font-weight:800;letter-spacing:1.1px}
+.episode-picker-heading span{color:#898b97;font-size:9px}
+.novex-player #episodeControls select{width:100%;min-height:44px;padding:0 11px;border:1px solid #393b46;border-radius:7px;background:#1a1b23;color:#f1f1f4;font-size:10px}
+.novex-player #playSelectedEpisode{min-height:44px;padding:0 13px;border:0;border-radius:7px;background:linear-gradient(100deg,#ed394b,#c92439);box-shadow:0 7px 20px #e9364820;color:#fff;font-size:10px;font-weight:800;transition:filter .18s}
 .novex-player #playSelectedEpisode:hover{filter:brightness(1.1)}
-.novex-player #downloadSelectedEpisode{min-height:38px;margin:0;padding:0 12px;border:1px solid #343641;border-radius:7px;background:#171820;color:#d8d9df;font-size:10px}
-.movie-controls{display:flex;flex-direction:column;gap:7px;padding:13px;border:1px solid #292b35;border-radius:8px;background:#171820}
+.novex-player #downloadSelectedEpisode{min-height:39px;margin:0;padding:0 12px;border:1px solid #363843;border-radius:7px;background:#171820;color:#d5d6dd;font-size:10px}
+.movie-controls{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid #2b2d37;border-radius:9px;background:linear-gradient(145deg,#191a23,#14151c)}
 .movie-controls span{color:#e45a67;font-size:8px;font-weight:800;letter-spacing:1.4px}
 .movie-controls b{color:#f1f1f4;font:700 13px Manrope}
-.movie-controls p{margin:0;color:#9294a0;font-size:10px;line-height:1.6}
+.movie-controls p{margin:0;color:#999ba6;font-size:10px;line-height:1.6}
 .player-rail-note{display:none}
-@media(min-width:1200px) and (min-height:760px){
- .player-main{justify-content:flex-start}
- .video-stage{max-height:calc(100dvh - 310px)}
-}
-@media(max-width:980px){
- .watch-dialog.novex-player{width:calc(100vw - 24px);height:calc(100dvh - 24px)}
+#watchDialog button:focus-visible,#watchDialog select:focus-visible,#watchDialog video:focus-visible{outline:2px solid #ff6573;outline-offset:3px}
+#watchDialog[data-device="tv"]{width:96vw;height:90vh;border-radius:18px}
+#watchDialog[data-device="tv"] .player-layout{grid-template-columns:minmax(0,1fr) 360px}
+#watchDialog[data-device="tv"] .watch-header h2{font-size:22px}
+#watchDialog[data-device="tv"] .player-device-tools label{font-size:10px}
+#watchDialog[data-device="tv"] .player-device-tools select{min-height:48px;max-width:180px;font-size:14px}
+#watchDialog[data-device="tv"] .episode-rail-heading strong{font-size:21px}
+#watchDialog[data-device="tv"] #playSelectedEpisode,#watchDialog[data-device="tv"] #downloadSelectedEpisode{min-height:54px;font-size:14px}
+#watchDialog[data-device="tv"] .player-device-label{font-size:10px}
+@media(max-width:1050px){
+ .watch-dialog.novex-player{width:calc(100vw - 28px);height:calc(100dvh - 28px)}
  .player-layout{grid-template-columns:minmax(0,1fr) 280px}
  .player-main{padding:16px}
- .episode-rail{padding:17px 14px}
+ .episode-rail{padding:18px 15px}
  .player-title-art{height:125px}
 }
 @media(max-width:680px){
@@ -102,30 +100,28 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
  .player-header-right{gap:6px}
  .player-secure,.player-device-label{display:none}
  .player-header-right>button,#playerFullscreen{width:34px;height:34px}
- .player-layout{display:flex;flex-direction:column;height:calc(100% - 58px);overflow-y:auto}
+ .player-layout{display:flex;flex-direction:column;height:100%;overflow-y:auto}
  .player-main{display:block;flex:none;overflow:visible;padding:9px 9px 14px}
- .video-stage{aspect-ratio:16/9;border-radius:5px}
- .novex-player video{height:100%;max-height:none}
+ .video-stage{aspect-ratio:16/9;border-radius:6px}
  .player-below{padding:13px 2px 0}
  .player-title-block h3{font-size:17px}
  .player-quality{gap:5px}
  .player-below>p{font-size:10px}
- .player-utility{display:flex;align-items:stretch;gap:10px;padding-top:12px}
+ .player-utility{align-items:stretch;gap:10px;padding-top:12px}
  .player-device-tools{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
  .player-device-tools label{display:flex;flex-direction:column;align-items:stretch;gap:5px;font-size:7px}
- .player-device-tools select{width:100%;min-height:37px;padding:0 7px;font-size:9px}
+ .player-device-tools select{width:100%;max-width:none;min-height:38px;padding:0 7px;font-size:9px}
  .novex-player #subtitleControls{width:100%}
  .novex-player #watchStatus{flex-basis:100%;min-width:0}
- .episode-rail{display:block;flex:none;overflow:visible;padding:15px 12px 22px;border:0;border-top:1px solid #252731}
+ .episode-rail{display:block;flex:none;overflow:visible;padding:15px 12px 22px;border:0;border-top:1px solid #292b35}
  .episode-rail-heading{padding-bottom:11px}
  .episode-rail-heading strong{font-size:14px}
  .player-title-art{height:108px;margin:11px 0}
 }
-@media(min-width:681px) and (max-width:980px){
- .player-title-block h3{font-size:18px}
- .player-device-tools{gap:7px}
- .player-device-tools label{gap:5px}
- .player-device-tools select{padding:0 7px}
+@media(max-width:680px) and (orientation:landscape){
+ #watchDialog[data-device="phone"] .player-layout{display:grid;grid-template-columns:minmax(0,1fr) 205px;overflow:hidden}
+ #watchDialog[data-device="phone"] .player-main{min-height:0;overflow-y:auto}
+ #watchDialog[data-device="phone"] .episode-rail{overflow-y:auto;border-top:0;border-left:1px solid #292b35}
 }
 @media(prefers-reduced-motion:reduce){.player-header-right>button,#playerFullscreen,.novex-player #playSelectedEpisode{transition:none}}
 /* Toast */#toast{position:fixed;z-index:200;left:50%;bottom:24px;transform:translate(-50%,18px);max-width:min(500px,calc(100vw - 30px));padding:12px 17px;border:1px solid #41424d;border-radius:8px;background:#191a22;color:#f5f5f7;font-size:12px;opacity:0;pointer-events:none;transition:.2s;box-shadow:0 12px 40px #0008}#toast.show{opacity:1;transform:translate(-50%,0)}
