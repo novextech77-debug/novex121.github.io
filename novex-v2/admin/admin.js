@@ -667,18 +667,21 @@ async function start(){
   user=sessionResult.data.session.user;
   $("userEmail").textContent=user.email||"Novex admin";
   restoreUploadRecovery();
-  const profile=await withTimeout(db.from("profiles").select("role").eq("id",user.id).single(),"Administrator permission check",12000);
-  if(profile.error)throw new Error("Could not verify your account permissions: "+profile.error.message);
-  if(!profile.data)throw new Error("Your Novex profile could not be found.");
-  if(profile.data.role==="admin"){accountRole="admin";canDeleteMovies=true}
-  else{
-   const membership=await withTimeout(db.from("novex_team_members").select("role").eq("user_id",user.id).eq("is_active",true).maybeSingle(),"Team access check",12000);
-   if(membership.error)throw new Error("Could not verify team access: "+membership.error.message);
-   if(!membership.data||!["content_manager","admin","super_admin"].includes(membership.data.role)){
-    showStartupError("Access denied. This account is not an administrator or active Novex team member.",false);
-    return;
-   }
-   accountRole=membership.data.role;canDeleteMovies=["admin","super_admin"].includes(accountRole);
+  // Team-admin accounts may legitimately exist without a profiles row.
+  // Resolve both sources independently so a missing profile cannot block a valid active admin membership.
+  const [profile,membership]=await Promise.all([
+   withTimeout(db.from("profiles").select("role").eq("id",user.id).maybeSingle(),"Administrator profile check",12000),
+   withTimeout(db.from("novex_team_members").select("role").eq("user_id",user.id).eq("is_active",true).maybeSingle(),"Team access check",12000)
+  ]);
+  if(profile.error&&membership.error)throw new Error("Could not verify administrator access. Profile: "+profile.error.message+"; team access: "+membership.error.message);
+  const profileRole=profile.data?.role||null;
+  const teamRole=membership.data?.role||null;
+  if(profileRole==="admin"){accountRole="admin";canDeleteMovies=true}
+  else if(["content_manager","admin","super_admin"].includes(teamRole)){
+   accountRole=teamRole;canDeleteMovies=["admin","super_admin"].includes(accountRole);
+  }else{
+   showStartupError("Access denied. This account is not an administrator or active Novex team member.",false);
+   return;
   }
   installAdminToolbar(accountRole);
   $("deleteAllDrafts").hidden=!canDeleteMovies;
