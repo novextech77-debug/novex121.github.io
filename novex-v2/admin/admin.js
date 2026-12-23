@@ -228,7 +228,7 @@ async function refreshUploadStatus(jobId=activeUploadJobId,updateUI=true){
  const captions=result.video?.captions;
  const captionLabel=captions?.label||captions?.language||"Source-language captions";
  const captionText=captions?.status==="ready"?captionLabel+" captions ready.":captions?.status==="inprogress"?captionLabel+" captions are being generated…":captions?.status==="unsupported"?"Cloudflare does not auto-generate captions for this source language; upload a WebVTT file.":captions?.status==="error"?"Video ready; caption generation needs attention.":"";
- if(updateUI)$("mediaStatus").textContent=result.video?.quality==="original"?"Ready to play from R2 — original MP4 stored; adaptive encodes are not available yet.":result.video?.ready_to_stream?"Ready to stream — encoding complete. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";
+ if(updateUI)$("mediaStatus").textContent=result.video?.adaptive_streaming?"Adaptive HLS is ready. "+captionText:result.video?.original_fallback&&state==="error"?"Adaptive encoding failed; the original MP4 remains available. "+(result.job?.error_message||""):result.video?.original_fallback?"Original MP4 is ready; adaptive HLS encoding is processing ("+state+"). Playback remains available.":result.video?.quality==="original"?"Original MP4 is stored and ready to play.":result.video?.ready_to_stream?"Ready to stream. "+captionText:(state==="error"||result.job?.status==="failed")?"Processing failed: "+(result.job?.error_message||"Check Stream dashboard."):"Upload saved. Stream processing state: "+state+". Check again shortly.";
  return result;
 }
 function startUploadStatusPolling(jobId=activeUploadJobId){
@@ -438,7 +438,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
    }
    const complete=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
    const completed=await complete.json().catch(()=>({}));if(!complete.ok)throw new Error(completed.error||"R2 could not complete the video upload.");
-   localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent="Video stored in R2. Original MP4 is ready; adaptive transcoding is not yet enabled.";toast("Video uploaded to R2 and verified.");startUploadStatusPolling(saved.jobId);return;
+   localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent=completed.video?.adaptive_streaming?"Video stored in R2. Adaptive HLS encoding has started; the original MP4 remains available.":"Video stored in R2. Original MP4 is ready; adaptive encoding could not start, so playback will use the original.";toast(completed.video?.adaptive_streaming?"Upload complete. Adaptive encoding started.":"Upload complete. Original MP4 is ready.");startUploadStatusPolling(saved.jobId);return;
   }
   if(!saved){
    const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_stream",...(episodeId?{episode_id:episodeId}:{})})});
