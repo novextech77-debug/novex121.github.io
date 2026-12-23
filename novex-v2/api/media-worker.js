@@ -219,7 +219,7 @@ async function createUpload(request, env, auth) {
     return json({ error: "Upload blocked: this title needs an active, verified creator distribution declaration." }, 409);
   }
   if (body.episode_id) {
-    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id&id=eq." + body.episode_id, {}, auth.token);
+    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id,is_published&id=eq." + body.episode_id, {}, auth.token);
     if (!episodeRes.ok) return json({ error: "Unable to validate episode" }, 502);
     const episodes = await episodeRes.json();
     if (!episodes[0]) return json({ error: "Episode not found" }, 404);
@@ -397,6 +397,7 @@ async function createPlaybackToken(request, env, auth) {
     if (!episodeRes.ok) return json({ error: "Unable to validate episode." }, 502);
     const episode = (await episodeRes.json())[0];
     if (!episode) return json({ error: "Episode not found." }, 404);
+    if (episode.is_published !== true) return json({ error: "This episode is not published yet." }, 404);
     const seasonRes = await sb(env, "/rest/v1/seasons?select=id,title_id&id=eq." + episode.season_id, {}, auth.token);
     if (!seasonRes.ok || (await seasonRes.json())[0]?.title_id !== title.id) {
       return json({ error: "Episode does not belong to this title." }, 400);
