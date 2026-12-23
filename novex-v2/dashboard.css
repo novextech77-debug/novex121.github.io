@@ -57,3 +57,44 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
  #watchDialog:fullscreen .player-title-art{height:70px!important}
  #watchDialog:fullscreen .player-rail-note{display:none!important}
 }
+
+/* Adaptive player device profiles and controls */
+.player-device-label{padding:6px 8px;border:1px solid #393b46;border-radius:6px;color:#c6c7cf;font-size:8px;font-weight:800;letter-spacing:1px;white-space:nowrap}
+.player-header-right{gap:10px}
+.player-device-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;width:100%}
+.player-device-tools label{display:flex;align-items:center;gap:7px;color:#858895;font-size:8px;font-weight:800;letter-spacing:1px}
+.player-device-tools select{min-height:34px;max-width:145px;padding:0 9px;border:1px solid #3b3d48;border-radius:6px;background:#191a22;color:#e4e5ea;font-size:10px}
+.player-device-tools select:disabled{opacity:.5}
+#playerFullscreen{width:38px;height:38px;border:1px solid #3a3b46;border-radius:10px;background:#20212a;color:#fff;font-size:20px}
+#playerFullscreen:hover{border-color:#e34a58;background:#351a20}
+#watchDialog button:focus-visible,#watchDialog select:focus-visible,#watchDialog video:focus-visible{outline:3px solid #ed5967;outline-offset:3px}
+#watchDialog[data-device="phone"]{width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}
+#watchDialog[data-device="phone"] .player-layout{display:flex;flex-direction:column;overflow-y:auto}
+#watchDialog[data-device="phone"] .player-main{display:block;overflow:visible;padding:10px}
+#watchDialog[data-device="phone"] .video-stage{width:100%;aspect-ratio:16/9;max-height:none}
+#watchDialog[data-device="phone"] .episode-rail{display:block;overflow:visible;border-left:0;border-top:1px solid #30313b;padding:15px}
+#watchDialog[data-device="phone"] .player-device-tools{gap:7px}
+#watchDialog[data-device="phone"] .player-device-tools label{font-size:7px}
+#watchDialog[data-device="phone"] .player-device-tools select{min-height:40px;max-width:118px;font-size:11px}
+#watchDialog[data-device="tv"]{width:96vw;height:90vh;max-width:none;max-height:none;border-radius:18px}
+#watchDialog[data-device="tv"] .player-layout{grid-template-columns:minmax(0,1fr) 360px}
+#watchDialog[data-device="tv"] .watch-header h2{font-size:22px}
+#watchDialog[data-device="tv"] .player-device-tools label{font-size:10px}
+#watchDialog[data-device="tv"] .player-device-tools select{min-height:48px;max-width:180px;font-size:14px}
+#watchDialog[data-device="tv"] .episode-rail-heading strong{font-size:21px}
+#watchDialog[data-device="tv"] #playSelectedEpisode,#watchDialog[data-device="tv"] #downloadSelectedEpisode{min-height:54px;font-size:14px}
+#watchDialog[data-device="tv"] .player-device-label{font-size:10px}
+@media(max-width:680px){
+ .player-header-right{gap:6px}
+ .player-device-label{display:none}
+ #playerFullscreen{width:36px;height:36px}
+ .player-device-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .player-device-tools label{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+ .player-device-tools select{width:100%;max-width:none}
+}
+@media(max-width:680px) and (orientation:landscape){
+ #watchDialog[data-device="phone"] .player-layout{display:grid;grid-template-columns:minmax(0,1fr) 205px;overflow:hidden}
+ #watchDialog[data-device="phone"] .player-main{min-height:0;overflow-y:auto}
+ #watchDialog[data-device="phone"] .episode-rail{overflow-y:auto;border-top:0;border-left:1px solid #30313b}
+}
+@media(prefers-reduced-motion:reduce){#playerFullscreen{transition:none}}
