@@ -221,7 +221,7 @@ async function openPlayer(item){
    if(seasons.error)throw seasons.error;
    const ids=(seasons.data||[]).map(x=>x.id);
    if(!ids.length)throw Error("No seasons or episodes have been added yet.");
-   const episodes=await supabase.from("episodes").select("id,season_id,episode_number,title").in("season_id",ids).order("episode_number");
+   const episodes=await supabase.from("episodes").select("id,season_id,episode_number,title").in("season_id",ids).eq("is_published",true).order("episode_number");
    if(episodes.error)throw episodes.error;
    const select=$("watchEpisode");select.replaceChildren();
    const seasonMap=new Map((seasons.data||[]).map(x=>[x.id,x]));
