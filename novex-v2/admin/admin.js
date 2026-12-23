@@ -639,4 +639,47 @@ $("teamGrantForm").onsubmit=async e=>{
  finally{button.disabled=false;button.textContent="Save team access"}
 };
 $("refreshTeam").onclick=loadTeamMembers;
-$("refreshDownloads").onclick=loadDownloads;document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>page(b.dataset.page));$("menu").onclick=()=>$("sidebar").classList.toggle("open");$("viewer").onclick=()=>location.href="../index.html";$("signout").onclick=async()=>{await db.auth.signOut();location.href="../auth/"};async function start(){const{data,error}=await db.auth.getSession();if(error||!data.session){location.replace("../auth/?next=admin");return}user=data.session.user;$("userEmail").textContent=user.email||"Novex admin";restoreUploadRecovery();const p=await db.from("profiles").select("role").eq("id",user.id).single();if(p.error||!p.data){$("error").hidden=false;$("error").textContent="Unable to verify your account permissions.";document.querySelectorAll(".page").forEach(x=>x.hidden=true);return}if(p.data.role==="admin"){accountRole="admin";canDeleteMovies=true}else{const m=await db.from("novex_team_members").select("role").eq("user_id",user.id).eq("is_active",true).maybeSingle();if(!m.data||!["content_manager","admin","super_admin"].includes(m.data.role)){$("error").hidden=false;$("error").textContent="Access denied. This account is not an administrator or active Novex team member.";document.querySelectorAll(".page").forEach(x=>x.hidden=true);await db.auth.signOut();return}accountRole=m.data.role;canDeleteMovies=["admin","super_admin"].includes(m.data.role)}installAdminToolbar(accountRole);$("deleteAllDrafts").hidden=!canDeleteMovies;if(accountRole!=="admin"&&accountRole!=="super_admin")$("teamNav").hidden=true;if(audienceRefreshTimer)clearInterval(audienceRefreshTimer);audienceRefreshTimer=setInterval(()=>loadAudienceMetrics().catch(error=>console.warn("Audience metrics refresh failed",error)),30000);try{await load();const stamp=$("lastRefreshed");if(stamp)stamp.textContent="Updated "+new Intl.DateTimeFormat("en-ZM",{timeZone:"Africa/Lusaka",hour:"2-digit",minute:"2-digit"}).format(new Date())}catch(e){$("error").hidden=false;$("error").textContent="Could not load admin data: "+e.message;document.querySelectorAll(".page").forEach(x=>x.hidden=true)}db.auth.onAuthStateChange((_e,s)=>{if(!s)location.replace("../auth/?next=admin")})}start();
+$("refreshDownloads").onclick=loadDownloads;document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>page(b.dataset.page));$("menu").onclick=()=>$("sidebar").classList.toggle("open");$("viewer").onclick=()=>location.href="../index.html";$("signout").onclick=async()=>{await db.auth.signOut();location.href="../auth/"};function showStartupError(message,allowRetry=true){
+ const panel=$("error");panel.hidden=false;panel.textContent="";
+ const detail=document.createElement("p");detail.textContent=message;panel.append(detail);
+ if(allowRetry){const retry=document.createElement("button");retry.type="button";retry.className="outline";retry.textContent="Retry connection";retry.onclick=()=>{retry.disabled=true;retry.textContent="Retrying…";start().finally(()=>{retry.disabled=false;retry.textContent="Retry connection"})};panel.append(retry)}
+}
+let startInProgress=false;
+async function start(){
+ if(startInProgress)return;startInProgress=true;
+ const panel=$("error");panel.hidden=true;panel.textContent="";
+ try{
+  const sessionResult=await withTimeout(db.auth.getSession(),"Admin sign-in check",12000);
+  if(sessionResult.error)throw new Error("Sign-in check failed: "+sessionResult.error.message);
+  if(!sessionResult.data.session){location.replace("../auth/?next=admin");return}
+  user=sessionResult.data.session.user;
+  $("userEmail").textContent=user.email||"Novex admin";
+  restoreUploadRecovery();
+  const profile=await withTimeout(db.from("profiles").select("role").eq("id",user.id).single(),"Administrator permission check",12000);
+  if(profile.error)throw new Error("Could not verify your account permissions: "+profile.error.message);
+  if(!profile.data)throw new Error("Your Novex profile could not be found.");
+  if(profile.data.role==="admin"){accountRole="admin";canDeleteMovies=true}
+  else{
+   const membership=await withTimeout(db.from("novex_team_members").select("role").eq("user_id",user.id).eq("is_active",true).maybeSingle(),"Team access check",12000);
+   if(membership.error)throw new Error("Could not verify team access: "+membership.error.message);
+   if(!membership.data||!["content_manager","admin","super_admin"].includes(membership.data.role)){
+    showStartupError("Access denied. This account is not an administrator or active Novex team member.",false);
+    return;
+   }
+   accountRole=membership.data.role;canDeleteMovies=["admin","super_admin"].includes(accountRole);
+  }
+  installAdminToolbar(accountRole);
+  $("deleteAllDrafts").hidden=!canDeleteMovies;
+  if(accountRole!=="admin"&&accountRole!=="super_admin")$("teamNav").hidden=true;
+  if(audienceRefreshTimer)clearInterval(audienceRefreshTimer);
+  audienceRefreshTimer=setInterval(()=>loadAudienceMetrics().catch(error=>console.warn("Audience metrics refresh failed",error)),30000);
+  await withTimeout(load(),"Initial dashboard data",40000);
+  const stamp=$("lastRefreshed");
+  if(stamp)stamp.textContent="Updated "+new Intl.DateTimeFormat("en-ZM",{timeZone:"Africa/Lusaka",hour:"2-digit",minute:"2-digit"}).format(new Date());
+  db.auth.onAuthStateChange((_event,nextSession)=>{if(!nextSession)location.replace("../auth/?next=admin")});
+ }catch(error){
+  console.error("Novex admin startup failed:",error);
+  showStartupError("Novex Studio could not finish loading. "+(error?.message||"Unknown startup error")+" You can retry without refreshing the whole page.");
+ }finally{startInProgress=false}
+}
+start();
