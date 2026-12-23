@@ -494,7 +494,17 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
   localStorage.removeItem("novex_upload_recovery_v1");
   $("resumeUpload").hidden=true;$("mediaStatus").textContent="Upload received by Stream. Video encoding is now pending.";
   $("mediaProgress").value=100;toast("Video uploaded. Processing has started; English subtitles will be generated automatically when ready.");startUploadStatusPolling();
- }catch(err){$("mediaStatus").textContent=err.message;toast(err.message);throw err;}
+ }catch(err){
+  let message=err.message||"Upload failed.";
+  if(provider==="cloudflare_r2"&&saved?.jobId){
+   $("mediaStatus").textContent="Upload failed. Aborting incomplete R2 upload…";
+   try{const cleanup=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/cancel",{method:"DELETE",headers:{Authorization:"Bearer "+token}});const result=await cleanup.json().catch(()=>({}));
+    if(cleanup.ok&&result.cancelled){localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;message+=" The incomplete R2 upload was aborted and its temporary records were removed."}
+    else message+=" R2 cleanup needs attention: "+(result.error||"could not confirm abort")+". Keep the recovery record and contact an administrator.";
+   }catch(cleanupError){message+=" R2 cleanup could not be confirmed. Keep the recovery record and retry cleanup."}
+  }
+  $("mediaStatus").textContent=message;toast(message);throw new Error(message);
+ }
  finally{$("uploadSubmit").disabled=false;$("resumeUpload").disabled=false;}
 }
 $("mediaUploadForm").onsubmit=async e=>{
