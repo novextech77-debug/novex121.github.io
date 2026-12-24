@@ -354,6 +354,16 @@ $("addEpisode").addEventListener("click",async()=>{
  }catch(error){toast(error.code==="23505"||error.message?.includes("episodes_season_id_episode_number_key")?"That episode number already exists in this season.":"Episode could not be added: "+error.message)}
  finally{button.disabled=false}
 });
+async function uploadAuthFetch(url,options={}){
+ const headers=new Headers(options.headers||{});
+ let response=await fetch(url,{...options,headers});
+ if(response.status!==401)return response;
+ const refreshed=await db.auth.refreshSession();
+ const freshToken=refreshed.data?.session?.access_token;
+ if(refreshed.error||!freshToken)return response;
+ headers.set("Authorization","Bearer "+freshToken);
+ return fetch(url,{...options,headers});
+}
 function putR2PartWithProgress(url,token,chunk,onProgress){
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest();
@@ -404,9 +414,9 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
    if(!/\.mp4$/i.test(file.name))throw new Error("R2 uploads currently accept MP4 files only.");
    if(saved&&(file.name!==saved.fileName||file.size!==saved.fileSize||file.lastModified!==saved.fileLastModified))throw new Error("Select the exact same video file you originally uploaded.");
    if(!saved){
-    const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_r2",...(episodeId?{episode_id:episodeId}:{})})});
+    const started=await uploadAuthFetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_r2",...(episodeId?{episode_id:episodeId}:{})})});
     const startData=await started.json().catch(()=>({}));if(!started.ok)throw new Error(startData.error||"Could not prepare R2 upload.");
-    const init=await fetch(startData.upload_endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({file_size_bytes:file.size,mime_type:"video/mp4",file_name:file.name})});
+    const init=await uploadAuthFetch(startData.upload_endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({file_size_bytes:file.size,mime_type:"video/mp4",file_name:file.name})});
     const initData=await init.json().catch(()=>({}));if(!init.ok)throw new Error(initData.error||"R2 could not initialize the multipart upload.");
     saved={provider:"cloudflare_r2",jobId:startData.job_id,uploadId:initData.upload_id,objectKey:initData.object_key,partSize:initData.part_size_bytes,parts:[],titleId,episodeId,assetKind,fileName:file.name,fileSize:file.size,fileLastModified:file.lastModified,savedAt:new Date().toISOString()};
     localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
@@ -448,7 +458,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
     sessionTransferredBytes+=chunk.size;receipts.set(partNumber,receipt);saved.parts=Array.from(receipts.values()).sort((a,b)=>a.partNumber-b.partNumber);localStorage.setItem("novex_upload_recovery_v1",JSON.stringify(saved));
     const pct=Math.min(99,Math.floor(completedBytes()/file.size*100));$("mediaProgress").value=pct;$("mediaStatus").textContent="Part "+partNumber+"/"+partCount+" saved securely to R2 · "+pct+"% complete.";
    }
-   const complete=await fetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
+   const complete=await uploadAuthFetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
    const completed=await complete.json().catch(()=>({}));if(!complete.ok)throw new Error(completed.error||"R2 could not complete the video upload.");
    localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent=completed.video?.adaptive_streaming?"Video stored in R2. Adaptive HLS encoding has started; the original MP4 remains available.":"Video stored in R2. Original MP4 is ready; adaptive encoding could not start, so playback will use the original.";toast(completed.video?.adaptive_streaming?"Upload complete. Adaptive encoding started.":"Upload complete. Original MP4 is ready.");startUploadStatusPolling(saved.jobId);return;
   }
