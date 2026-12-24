@@ -401,7 +401,7 @@ async function createPlaybackToken(request, env, auth) {
   if (episodic && !body.episode_id) return json({ error: "Choose an episode to watch." }, 400);
   if (!episodic && body.episode_id) return json({ error: "This title does not use episodes." }, 400);
   if (body.episode_id) {
-    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id&id=eq." + body.episode_id, {}, auth.token);
+    const episodeRes = await sb(env, "/rest/v1/episodes?select=id,season_id,is_published&id=eq." + body.episode_id, {}, auth.token);
     if (!episodeRes.ok) return json({ error: "Unable to validate episode." }, 502);
     const episode = (await episodeRes.json())[0];
     if (!episode) return json({ error: "Episode not found." }, 404);
