@@ -612,7 +612,7 @@ async function prepareMovieDownload(request, env, auth) {
     return json({ error: "A Premium entitlement is required for this Premium title." }, 402);
   }
   const assetQuery = new URLSearchParams({
-    select: "id,provider,provider_video_id,duration_seconds",
+    select: "id,provider,provider_video_id,provider_object_key,file_size_bytes,duration_seconds",
     title_id: "eq." + title.id,
     episode_id: body.episode_id ? "eq." + body.episode_id : "is.null",
     asset_kind: "eq.main",
@@ -629,6 +629,11 @@ async function prepareMovieDownload(request, env, auth) {
   const safeName = (baseName + episodePart).slice(0, 90);
   if (asset.provider === "cloudflare_r2") {
     if (!asset.provider_object_key || !env.NOVEX_MEDIA || !env.MEDIA_SIGNING_SECRET) return json({ error: "R2 download is not configured for this asset." }, 503);
+    let storedObject;
+    try { storedObject = await env.NOVEX_MEDIA.head(asset.provider_object_key); }
+    catch (error) { console.error(JSON.stringify({ event: "r2_download_head_failed", asset_id: asset.id, error: error?.message || "unknown" })); return json({ error: "Novex could not verify the stored video in R2. Please retry shortly." }, 502); }
+    if (!storedObject) return json({ error: "The video file is missing from R2. Please contact Novex support." }, 404);
+    if (Number(asset.file_size_bytes) > 0 && storedObject.size !== Number(asset.file_size_bytes)) return json({ error: "The stored video failed its file-size check. Please contact Novex support." }, 409);
     const expiresAt = Math.floor(Date.now() / 1000) + 30 * 60;
     const fileName = safeName + ".mp4";
     const signed = await signMedia(env, { asset_id: asset.id, key: asset.provider_object_key, user_id: auth.user.id, title_id: title.id, episode_id: body.episode_id || null, purpose: "download", filename: fileName, exp: expiresAt });
