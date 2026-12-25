@@ -375,7 +375,7 @@ function putR2PartWithProgress(url,token,chunk,onProgress){
   xhr.onabort=()=>reject(new Error("Upload request was cancelled."));
   xhr.onload=()=>{
    let payload={};try{payload=JSON.parse(xhr.responseText||"{}")}catch{}
-   if(xhr.status<200||xhr.status>=300)return reject(new Error(payload.error||"R2 rejected this part (HTTP "+xhr.status+")."));
+   if(xhr.status<200||xhr.status>=300){const error=new Error(payload.error||"R2 rejected this part (HTTP "+xhr.status+").");error.status=xhr.status;return reject(error);}
    resolve(payload);
   };
   xhr.send(chunk);
@@ -405,7 +405,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
  if(file.size<1)throw new Error("The selected file is empty.");
  if(!/\.(mp4|mkv|mov|avi|flv|ts|ps|mxf|lxf|gxf|3gp|webm|mpg|mpeg|qt)$/i.test(file.name))throw new Error("Unsupported video container.");
  const{data,error}=await db.auth.getSession();if(error||!data.session)throw new Error("Your session expired. Sign in again.");
- const token=data.session.access_token;
+ let token=data.session.access_token;
  $("uploadSubmit").disabled=true;$("resumeUpload").disabled=true;$("mediaProgress").hidden=false;
  $("mediaStatus").textContent=recovery?"Checking the saved upload…":"Preparing secure upload…";
  let saved=recovery;
@@ -448,6 +448,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
      }catch(error){
       lastError=error;
       console.warn("[Novex R2 upload] Part "+partNumber+" attempt "+(attempt+1)+"/4 failed:",error);
+      if(error.status===401){const refreshed=await db.auth.refreshSession();const freshToken=refreshed.data?.session?.access_token;if(freshToken)token=freshToken;else throw new Error("Your admin session expired during upload. Sign in again, then resume this same file.");}
       if(attempt<3){
        $("mediaStatus").textContent="Connection issue on part "+partNumber+"/"+partCount+". Retrying "+(attempt+2)+"/4…";
        await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
