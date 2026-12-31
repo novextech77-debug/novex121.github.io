@@ -106,10 +106,10 @@ function resetSubtitleControls(){
  if(status)status.textContent="Checking Cloudflare caption tracks…";activeCaptionMetadata=[];
 }
 function populateSubtitleTracks(){
- const wrap=$("subtitleControls"),toggle=$("subtitleToggle"),select=$("subtitleTrackSelect");
+ const wrap=$("subtitleControls"),toggle=$("subtitleToggle"),select=$("subtitleTrackSelect"),status=$("subtitleStatus");
  if(!wrap||!toggle||!select)return;
  const tracks=activeHls?.subtitleTracks||[];
- if(!tracks.length){if(activeCaptionMetadata.length){wrap.hidden=false;toggle.disabled=true;toggle.textContent="CC Off";status.textContent=activeCaptionMetadata.some(x=>x.status==="inprogress")?"Cloudflare is preparing captions. They will appear here when ready.":"Cloudflare reports "+activeCaptionMetadata.length+" caption track(s), but this stream has not exposed them to the player yet.";}else wrap.hidden=true;return}
+ if(!tracks.length){if(activeCaptionMetadata.length){wrap.hidden=false;toggle.disabled=true;toggle.textContent="CC Off";if(status)status.textContent=activeCaptionMetadata.some(x=>x.status==="inprogress")?"Cloudflare is preparing captions. They will appear here when ready.":"Cloudflare reports "+activeCaptionMetadata.length+" caption track(s), but this stream has not exposed them to the player yet.";}else wrap.hidden=true;return}
  select.replaceChildren();
  const off=document.createElement("option");off.value="-1";off.textContent="Subtitles off";select.append(off);
  tracks.forEach((track,index)=>{const option=document.createElement("option");option.value=String(index);option.textContent=track.name||track.lang||("Subtitle "+(index+1));select.append(option)});
