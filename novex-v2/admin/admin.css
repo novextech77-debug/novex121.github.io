@@ -62,3 +62,37 @@
 #teamGrantForm .fields{margin-bottom:14px}#teamStatus{min-height:16px;line-height:1.5}
 #teamNav[hidden]{display:none}
 @media(max-width:700px){.team-table-wrap table{min-width:690px}}
+
+/* Novex Stream admin visual refresh */
+:root{--red:#E50914;--line:#262626}
+body{background:#0A0A0A;color:#fff}
+#sidebar{background:#101010;border-color:#262626}
+.brand b{background:linear-gradient(140deg,#E50914,#B20710)}
+.nav:hover,.nav.active{background:#2a1013;color:#fff;box-shadow:inset 3px 0 #E50914}
+main header{border-color:#262626}
+.hero{border-color:#542027;background:radial-gradient(ellipse at 80%,#431217,#211012 52%,#121212)}
+.hero em{color:#E50914}
+.stats article,.panel{background:#141414;border-color:#262626}
+.fields input,.fields select,.fields textarea,table,th,td{color:#eee}
+.fields input,.fields select,.fields textarea,.analytics-tools select,.threshold input{background:#101010;border-color:#333}
+input:focus,select:focus,textarea:focus{outline:2px solid #E50914;outline-offset:2px;border-color:#E50914}
+.primary{background:#E50914!important;border-color:#E50914!important;color:#fff!important}
+.primary:hover{background:#B20710!important;border-color:#B20710!important}
+.outline:hover{border-color:#E50914;color:#fff}
+.pill{background:#302015;color:#f0c77d}
+.pill.published,.pill.verified{background:#143023;color:#83d7a7}
+#toast{background:#1c1012;border-color:#642027}
+#mediaPanel progress{accent-color:#E50914}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Admin upload drop zones and category assignment layout */
+.novex-dropzone{position:relative;display:grid!important;gap:10px!important;padding:15px!important;border:1px dashed #5b3036!important;border-radius:10px;background:#151012;transition:border-color .18s,background .18s}
+.novex-dropzone.is-dragging{border-color:#E50914!important;background:#2a1114;box-shadow:0 0 0 3px #E5091420}
+.novex-dropzone .drop-hint{color:#e6a4aa;font-size:10px;letter-spacing:.3px}
+.novex-dropzone input[type=file]{width:100%;max-width:100%;padding:8px;background:#0b0b0d;border:1px solid #393037;border-radius:7px}
+.genre-assignment{display:grid;grid-template-columns:minmax(130px,1fr) auto;gap:6px;min-width:230px}
+.genre-assignment select{min-width:0;max-width:240px;padding:7px;border:1px solid #38343a;border-radius:6px;background:#101010;color:#eee;font-size:10px}
+.genre-assignment button{font-size:9px;padding:7px 9px}
+@media(max-width:800px){.genre-assignment{grid-template-columns:minmax(0,1fr) auto}.genre-assignment select{max-width:none}}
+
+#genresTable{overflow:auto}
