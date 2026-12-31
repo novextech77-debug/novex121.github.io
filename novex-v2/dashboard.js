@@ -105,6 +105,9 @@ function setupNovexPlayerControls(){
  const video=$("watchVideo"),stage=document.querySelector(".video-stage");if(!video||!stage||stage.dataset.controlsReady)return;stage.dataset.controlsReady="true";
  $("playerTogglePlay").addEventListener("click",()=>{if(video.paused)video.play().catch(()=>{});else video.pause();revealPlayerControls()});
  $("playerRewind").addEventListener("click",()=>{video.currentTime=Math.max(0,(video.currentTime||0)-10);revealPlayerControls()});
+ const stepEpisode=async(direction)=>{const select=$("watchEpisode"),options=[...select.options],index=options.findIndex(option=>option.value===select.value),next=index+direction;if(next<0||next>=options.length)return;select.value=options[next].value;const play=$("playSelectedEpisode");if(play)play.click()};
+ $("playerPrevEpisode").addEventListener("click",()=>stepEpisode(-1));
+ $("playerNextEpisode").addEventListener("click",()=>stepEpisode(1));
  $("playerForward").addEventListener("click",()=>{video.currentTime=Math.min(video.duration||Infinity,(video.currentTime||0)+10);revealPlayerControls()});
  $("playerSeek").addEventListener("input",event=>{if(Number.isFinite(video.duration)&&video.duration>0)video.currentTime=Number(event.target.value)/1000*video.duration;refreshPlayerControls()});
  $("playerSeek").addEventListener("pointermove",event=>{const rect=event.currentTarget.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));event.currentTarget.title=playerTimeLabel(fraction*(video.duration||0))});
@@ -251,7 +254,7 @@ async function openPlayer(item){
  $("railTitle").textContent=["series","anime"].includes(item.content_type)?"Episodes & seasons":"Feature presentation";
  $("railSubtitle").textContent=["series","anime"].includes(item.content_type)?"Choose an episode and continue your series.":"A hand-picked story, ready to stream."; 
  $("railEyebrow").textContent=["series","anime"].includes(item.content_type)?"EPISODE GUIDE":"NOW SHOWING";
- $("episodeControls").hidden=true;
+ $("episodeControls").hidden=true;$("playerPrevEpisode").hidden=true;$("playerNextEpisode").hidden=true;
  $("movieControls").hidden=["series","anime"].includes(item.content_type);
  const poster=String(item.tmdb_poster_path||"");
  const art=item.poster_object_key?MEDIA_API+"/v1/artwork/"+item.id+"/poster?v="+encodeURIComponent(item.poster_object_key):poster.startsWith("/")&&/^\/[A-Za-z0-9_./-]+$/.test(poster)?"https://image.tmdb.org/t/p/w780"+poster:null;
@@ -260,7 +263,7 @@ async function openPlayer(item){
  $("watchDialog").showModal();
  $("watchStatus").textContent="Preparing playback…";
  if(["series","anime"].includes(item.content_type)){
-  $("episodeControls").hidden=false;
+  $("episodeControls").hidden=false;$("playerPrevEpisode").hidden=false;$("playerNextEpisode").hidden=false;
   $("watchStatus").textContent="Loading available episodes…";
   try{
    const seasons=await supabase.from("seasons").select("id,season_number,name").eq("title_id",item.id).order("season_number");
