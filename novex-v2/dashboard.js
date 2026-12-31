@@ -393,7 +393,7 @@ async function start(){
  const backgroundTasks=[
   (async()=>{const metricResult=await supabase.rpc("get_public_hero_metrics");if(metricResult.error)throw metricResult.error;(metricResult.data||[]).forEach(row=>heroMetrics[row.title_id]={play_starts:Number(row.play_starts||0),average_rating:Number(row.average_rating||0),rating_count:Number(row.rating_count||0)})})(),
   loadRatings(),
-  (async()=>{const [w,f,p]=await Promise.all([api("/v1/watchlist"),api("/v1/favorites"),api("/v1/progress")]);watchlist=w.map(x=>x.title_id).filter(Boolean);favorites=f.map(x=>x.title_id).filter(Boolean);await expireContinueWatching(p)})()
+  (async()=>{const [w,f,p]=await Promise.all([api("/v1/watchlist"),api("/v1/favorites"),supabase.from("watch_progress").select("title_id,episode_id,position_seconds,duration_seconds,completed,updated_at").eq("user_id",session.user.id)]);if(p.error)throw p.error;watchlist=w.map(x=>x.title_id).filter(Boolean);favorites=f.map(x=>x.title_id).filter(Boolean);await expireContinueWatching(p.data||[])})()
  ];
  const settled=await Promise.allSettled(backgroundTasks);
  settled.forEach((result,index)=>{if(result.status==="rejected")console.warn("Novex optional startup data unavailable",index,result.reason)});
