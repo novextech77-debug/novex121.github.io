@@ -914,7 +914,94 @@ async function uploadStatus(request, env, auth, jobId) {
   const assetInfo=(await assetInfoRes.json())[0],hasR2Fallback=assetInfo?.provider==="cloudflare_r2"&&Boolean(assetInfo.provider_object_key);
   return json({job:{id:job.id,status:failed?(hasR2Fallback?"completed":"failed"):(ready?"completed":"processing"),error_message:failed?(hasR2Fallback?"Adaptive encoding failed; original MP4 remains available.":(video.status?.errorReasonText||"Stream processing failed")):null},video:{ready_to_stream:ready||hasR2Fallback,processing_state:video.status?.state||"unknown",duration_seconds:video.duration||null,thumbnail:video.thumbnail||null,adaptive_streaming:ready,original_fallback:hasR2Fallback}});
 }
+
+async function cleanupExpiredUploads(env) {
+  if (!env.SUPABASE_SECRET_KEY) {
+    console.error(JSON.stringify({ event: "upload_cleanup_skipped", reason: "supabase_secret_missing" }));
+    return;
+  }
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const params = new URLSearchParams({
+    select: "id,status,video_asset_id,provider_upload_id,updated_at",
+    updated_at: "lt." + cutoff,
+    status: "in.(failed,cancelled,requested,authorized,uploading,processing)",
+    order: "updated_at.asc",
+    limit: "100"
+  });
+  const jobsRes = await serviceSb(env, "/rest/v1/novex_upload_jobs?" + params.toString());
+  if (!jobsRes?.ok) {
+    console.error(JSON.stringify({ event: "upload_cleanup_list_failed", status: jobsRes?.status || 0 }));
+    return;
+  }
+  const jobs = await jobsRes.json();
+  let deleted = 0, skippedReady = 0, failed = 0;
+  for (const job of jobs) {
+    try {
+      if (!job.video_asset_id) {
+        const orphan = await serviceSb(env, "/rest/v1/novex_upload_jobs?id=eq." + job.id, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        if (!orphan?.ok) throw new Error("orphan_job_delete_failed");
+        deleted++;
+        continue;
+      }
+      const assetRes = await serviceSb(env, "/rest/v1/video_assets?select=id,provider,provider_video_id,provider_object_key,file_size_bytes,processing_status&id=eq." + job.video_asset_id);
+      if (!assetRes?.ok) throw new Error("asset_lookup_failed");
+      const asset = (await assetRes.json())[0];
+      if (!asset) {
+        const orphan = await serviceSb(env, "/rest/v1/novex_upload_jobs?id=eq." + job.id, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        if (!orphan?.ok) throw new Error("orphan_job_delete_failed");
+        deleted++;
+        continue;
+      }
+      let verifiedR2Object = false;
+      if (asset.provider === "cloudflare_r2" && asset.provider_object_key && env.NOVEX_MEDIA) {
+        const head = await env.NOVEX_MEDIA.head(asset.provider_object_key);
+        verifiedR2Object = Boolean(head && Number(head.size) === Number(asset.file_size_bytes));
+      }
+      if (asset.processing_status === "ready" || verifiedR2Object) {
+        skippedReady++;
+        continue;
+      }
+      if (asset.provider === "cloudflare_r2" && asset.provider_object_key) {
+        if (!env.NOVEX_MEDIA) throw new Error("r2_binding_missing");
+        if (job.status === "uploading" && job.provider_upload_id) {
+          await env.NOVEX_MEDIA.resumeMultipartUpload(asset.provider_object_key, job.provider_upload_id).abort();
+        }
+        await env.NOVEX_MEDIA.delete(asset.provider_object_key);
+      }
+      const streamId = asset.provider_video_id || (asset.provider === "cloudflare_stream" ? job.provider_upload_id : null);
+      if (streamId) {
+        if (!env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) throw new Error("stream_delete_not_configured");
+        const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
+          encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(streamId), {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN }
+        });
+        if (response.status !== 404) {
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload?.success === false) throw new Error("stream_object_delete_failed");
+        }
+      }
+      const relatedJobs = await serviceSb(env, "/rest/v1/novex_upload_jobs?video_asset_id=eq." + asset.id, {
+        method: "DELETE", headers: { Prefer: "return=minimal" }
+      });
+      if (!relatedJobs?.ok) throw new Error("upload_job_rows_delete_failed");
+      const assetDelete = await serviceSb(env, "/rest/v1/video_assets?id=eq." + asset.id, {
+        method: "DELETE", headers: { Prefer: "return=minimal" }
+      });
+      if (!assetDelete?.ok) throw new Error("video_asset_delete_failed");
+      deleted++;
+    } catch (error) {
+      failed++;
+      console.error(JSON.stringify({ event: "upload_cleanup_item_failed", job_id: job.id, error: error?.message || "unknown" }));
+    }
+  }
+  console.log(JSON.stringify({ event: "upload_cleanup_finished", cutoff, examined: jobs.length, deleted, skipped_ready: skippedReady, failed }));
+}
+
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(cleanupExpiredUploads(env));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
