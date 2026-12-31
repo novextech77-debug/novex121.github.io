@@ -671,7 +671,7 @@ async function ensureBulkEpisodeRecords(titleId,files,selectedSeasonId){
   const targetSeason=seasons.find(x=>Number(x.season_number)===Number(seasonNumber));
   if(!targetSeason)throw new Error("The filename "+file.name+" targets Season "+seasonNumber+", but that season does not exist. Create it or rename the file.");
   let episodeNumber=detected?.episode_number;
-  if(!episodeNumber){const usedNumbers=[...episodeMap.values()].filter(e=>e.season_id===targetSeason.id).map(e=>Number(e.episode_number));episodeNumber=Math.max(0,...usedNumbers)+1;while(used.has(targetSeason.id+":"+episodeNumber))episodeNumber++;}
+  if(!episodeNumber){const available=[...episodeMap.values()].filter(e=>e.season_id===targetSeason.id&&!uploaded.has(e.id)&&!used.has(targetSeason.id+":"+Number(e.episode_number))).sort((x,y)=>Number(x.episode_number)-Number(y.episode_number));if(available.length)episodeNumber=Number(available[0].episode_number);else{const usedNumbers=[...episodeMap.values()].filter(e=>e.season_id===targetSeason.id).map(e=>Number(e.episode_number));episodeNumber=Math.max(0,...usedNumbers)+1;while(used.has(targetSeason.id+":"+episodeNumber))episodeNumber++;}}
   const key=targetSeason.id+":"+episodeNumber;
   if(used.has(key))throw new Error("Two files target Season "+seasonNumber+" Episode "+episodeNumber+". Rename the files so each episode number is unique.");
   used.add(key);
