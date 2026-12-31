@@ -12,3 +12,6 @@ body[data-category="anime"] .cat-primary{box-shadow:0 0 30px #e5091455}
 /* Category artwork: fit complete poster and banner images without cropping. */
 .cat-poster{background-color:#101014;background-repeat:no-repeat;background-position:center center;background-size:contain}
 .category-backdrop{background-color:#0a0a0a;background-repeat:no-repeat;background-position:center center;background-size:contain}
+
+@media(min-width:651px){.category-backdrop{background-position:right center}}
+@media(max-width:650px){.category-backdrop{background-position:center center}}
