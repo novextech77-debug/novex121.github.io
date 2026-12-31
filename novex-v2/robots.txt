@@ -3,6 +3,5 @@ Allow: /
 Disallow: /auth/
 Disallow: /admin/
 Disallow: /api/
-Disallow: /index.html
 
 Sitemap: https://novexstream.download/sitemap.xml
