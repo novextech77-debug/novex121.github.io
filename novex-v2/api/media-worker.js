@@ -884,14 +884,14 @@ async function uploadStatus(request, env, auth, jobId) {
   // This route is already protected by requireContentTeam. Use the service role
   // for status reads so an authorized admin can inspect jobs created by another
   // active team member; actual upload-part/cancel routes still enforce ownership.
-  const jobRes = await serviceSb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at,requested_by&id=eq." + jobId);
+  const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at,requested_by&id=eq." + jobId, {}, auth.token);
   if (!jobRes?.ok) return json({ error: "Unable to load upload status." }, 502);
   const job = (await jobRes.json())[0];
   if (!job) return json({ error: "Upload job not found. This recovery record may have expired or been removed. Start a new upload only after checking whether its episode already has a ready video." }, 404);
   if (job.status === "uploading" && job.requested_by !== auth.user.id) {
     return json({ error: "This upload is still owned by another team member. Ask the original uploader to resume it, or cancel it from that account." }, 403);
   }
-  const assetRes = await serviceSb(env, "/rest/v1/video_assets?select=provider,provider_video_id,provider_object_key,file_size_bytes,processing_status&id=eq." + job.video_asset_id);
+  const assetRes = await sb(env, "/rest/v1/video_assets?select=provider,provider_video_id,provider_object_key,file_size_bytes,processing_status&id=eq." + job.video_asset_id, {}, auth.token);
   if (!assetRes?.ok) return json({ error: "Unable to load the uploaded asset record." }, 502);
   const asset = (await assetRes.json())[0];
   if (asset?.provider === "cloudflare_r2") {
@@ -909,7 +909,7 @@ async function uploadStatus(request, env, auth, jobId) {
   const payload=await videoRes.json(),video=payload?.result;
   if(!payload?.success||!video)return json({job,message:"Stream did not return video details"},502);
   const failed=video.status?.state==="error",ready=video.readyToStream===true;
-  const assetInfoRes=await serviceSb(env,"/rest/v1/video_assets?select=title_id,episode_id,asset_kind,provider,provider_object_key&id=eq."+job.video_asset_id);
+  const assetInfoRes=await sb(env,"/rest/v1/video_assets?select=title_id,episode_id,asset_kind,provider,provider_object_key&id=eq."+job.video_asset_id,{},auth.token);
   if(!assetInfoRes?.ok)return json({error:"Unable to load the uploaded asset record."},502);
   const assetInfo=(await assetInfoRes.json())[0],hasR2Fallback=assetInfo?.provider==="cloudflare_r2"&&Boolean(assetInfo.provider_object_key);
   return json({job:{id:job.id,status:failed?(hasR2Fallback?"completed":"failed"):(ready?"completed":"processing"),error_message:failed?(hasR2Fallback?"Adaptive encoding failed; original MP4 remains available.":(video.status?.errorReasonText||"Stream processing failed")):null},video:{ready_to_stream:ready||hasR2Fallback,processing_state:video.status?.state||"unknown",duration_seconds:video.duration||null,thumbnail:video.thumbnail||null,adaptive_streaming:ready,original_fallback:hasR2Fallback}});
