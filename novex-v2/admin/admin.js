@@ -14,18 +14,55 @@ async function loadGenres(){
 function renderGenres(){
  const target=$("genresTable");if(!target)return;
  if(!genres.length){target.innerHTML="<p class='muted'>No categories have been created yet. Add the first category above.</p>";return}
- const titleOptions=titles.map(t=>"<option value='"+esc(t.id)+"'>"+esc(t.title)+" · "+esc(t.content_type)+"</option>").join("");
  target.innerHTML="<table><thead><tr><th>CATEGORY</th><th>ASSIGNED TITLES</th><th>ASSIGN / REMOVE</th><th>ACTIONS</th></tr></thead><tbody>"+genres.map(g=>{
   const assigned=genreAssignments.filter(x=>x.genre_id===g.id),assignedIds=new Set(assigned.map(x=>x.title_id));
   const available=titles.filter(t=>!assignedIds.has(t.id)),linked=titles.filter(t=>assignedIds.has(t.id));
   const addOptions=available.map(t=>"<option value='"+esc(t.id)+"'>"+esc(t.title)+" · "+esc(t.content_type)+"</option>").join("");
   const removeOptions=linked.map(t=>"<option value='"+esc(t.id)+"'>"+esc(t.title)+"</option>").join("");
-  return "<tr><td><b>"+esc(g.name)+"</b><div class='muted'>"+esc(g.slug)+"</div></td><td>"+assigned.length+"</td><td><div class='genre-assignment'><select aria-label='Choose title to assign to "+esc(g.name)+"' data-genre-add='"+esc(g.id)+"'><option value=''>Assign a title…</option>"+addOptions+"</select><button class='outline genre-assign' data-id='"+esc(g.id)+"' type='button'>Assign</button><select aria-label='Choose title to remove from "+esc(g.name)+"' data-genre-remove='"+esc(g.id)+"'><option value=''>Remove assignment…</option>"+removeOptions+"</select><button class='outline danger genre-unassign' data-id='"+esc(g.id)+"' type='button'>Remove</button></div></td><td><button class='outline genre-edit' data-id='"+esc(g.id)+"' type='button'>Edit</button> <button class='outline danger genre-delete' data-id='"+esc(g.id)+"' type='button'>Delete</button></td></tr>";
+  return "<tr><td><b>"+esc(g.name)+"</b><div class='muted'>"+esc(g.slug)+"</div></td><td>"+assigned.length+"</td><td><div class='genre-assignment'><select aria-label='Assign title to "+esc(g.name)+"' data-genre-add='"+esc(g.id)+"'><option value=''>Assign a title…</option>"+addOptions+"</select><button class='outline genre-assign' data-id='"+esc(g.id)+"' type='button'>Assign</button><select aria-label='Remove title from "+esc(g.name)+"' data-genre-remove='"+esc(g.id)+"'><option value=''>Remove assignment…</option>"+removeOptions+"</select><button class='outline danger genre-unassign' data-id='"+esc(g.id)+"' type='button'>Remove</button></div></td><td><button class='outline genre-edit' data-id='"+esc(g.id)+"' type='button'>Edit</button> <button class='outline danger genre-delete' data-id='"+esc(g.id)+"' type='button'>Delete</button></td></tr>";
  }).join("")+"</tbody></table>";
- target.querySelectorAll(".genre-edit").forEach(button=>button.addEventListener("click",async()=>{const item=genres.find(x=>x.id===button.dataset.id);if(!item)return;const name=prompt("Edit category name:",item.name);if(name===null)return;const clean=name.trim();if(!clean)return toast("Enter a category name.");try{const result=await db.from("genres").update({name:clean,slug:clean.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}).eq("id",item.id);if(result.error)throw result.error;const linked=genreAssignments.filter(x=>x.genre_id===item.id);for(const link of linked){const titleRow=await db.from("titles").select("genre").eq("id",link.title_id).maybeSingle();if(!titleRow.error){const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>x.toLowerCase()===item.name.toLowerCase()?clean:x);const update=await db.from("titles").update({genre:parts.join(", ")||null}).eq("id",link.title_id);if(update.error)throw update.error}}toast("Category updated.");await loadGenres()}catch(error){toast("Category update failed: "+error.message)}}));
- target.querySelectorAll(".genre-delete").forEach(button=>button.addEventListener("click",async()=>{const item=genres.find(x=>x.id===button.dataset.id);if(!item)return;if(!confirm("Delete category '"+item.name+"'? Categories currently assigned to titles must be unassigned first."))return;try{const result=await db.from("genres").delete().eq("id",item.id);if(result.error)throw result.error;toast("Category deleted.");await loadGenres()}catch(error){toast("Category was not deleted. Remove its title assignments first. "+error.message)}}));
- target.querySelectorAll(".genre-assign").forEach(button=>button.addEventListener("click",async()=>{const select=target.querySelector("[data-genre-add='"+button.dataset.id+"']"),titleId=select?.value;if(!titleId)return toast("Choose a title to assign.");button.disabled=true;try{const result=await db.from("title_genres").upsert({title_id:titleId,genre_id:button.dataset.id},{onConflict:"title_id,genre_id"});if(result.error)throw result.error;const category=genres.find(x=>x.id===button.dataset.id);if(category){const titleRow=await db.from("titles").select("genre").eq("id",titleId).maybeSingle();if(!titleRow.error){const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(Boolean);if(!parts.some(x=>x.toLowerCase()===category.name.toLowerCase())){const update=await db.from("titles").update({genre:[...parts,category.name].join(", ")}).eq("id",titleId);if(update.error)toast("Category assigned, but viewer genre label could not be synced: "+update.error.message)}}}toast("Category assigned.");await loadGenres()}catch(error){toast("Assignment failed: "+error.message)}finally{button.disabled=false}}));
- target.querySelectorAll(".genre-unassign").forEach(button=>button.addEventListener("click",async()=>{const select=target.querySelector("[data-genre-remove='"+button.dataset.id+"']"),titleId=select?.value;if(!titleId)return toast("Choose a title assignment to remove.");button.disabled=true;try{const result=await db.from("title_genres").delete().eq("genre_id",button.dataset.id).eq("title_id",titleId);if(result.error)throw result.error;const category=genres.find(x=>x.id===button.dataset.id);if(category){const titleRow=await db.from("titles").select("genre").eq("id",titleId).maybeSingle();if(!titleRow.error){const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(x=>x&&x.toLowerCase()!==category.name.toLowerCase());const update=await db.from("titles").update({genre:parts.join(", ")||null}).eq("id",titleId);if(update.error)toast("Assignment removed, but viewer genre label could not be synced: "+update.error.message)}}toast("Category removed from title.");await loadGenres()}catch(error){toast("Could not remove assignment: "+error.message)}finally{button.disabled=false}}));
+ target.querySelectorAll(".genre-edit").forEach(button=>button.addEventListener("click",async()=>{
+  const item=genres.find(x=>x.id===button.dataset.id);if(!item)return;
+  const name=prompt("Edit category name:",item.name);if(name===null)return;
+  const clean=name.trim();if(!clean)return toast("Enter a category name.");
+  const slug=clean.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  try{
+   const result=await db.from("genres").update({name:clean,slug}).eq("id",item.id);if(result.error)throw result.error;
+   const linked=genreAssignments.filter(x=>x.genre_id===item.id);
+   for(const link of linked){
+    const titleRow=await db.from("titles").select("genre").eq("id",link.title_id).maybeSingle();if(titleRow.error)throw titleRow.error;
+    const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(Boolean).map(x=>x.toLowerCase()===item.name.toLowerCase()?clean:x);
+    const update=await db.from("titles").update({genre:parts.join(", ")||null}).eq("id",link.title_id);if(update.error)throw update.error;
+   }
+   toast("Category updated.");await loadGenres();
+  }catch(error){toast("Category update failed: "+error.message)}
+ }));
+ target.querySelectorAll(".genre-delete").forEach(button=>button.addEventListener("click",async()=>{
+  const item=genres.find(x=>x.id===button.dataset.id);if(!item)return;
+  if(!confirm("Delete category '"+item.name+"'? Categories currently assigned to titles must be unassigned first."))return;
+  try{const result=await db.from("genres").delete().eq("id",item.id);if(result.error)throw result.error;toast("Category deleted.");await loadGenres()}
+  catch(error){toast("Category was not deleted. Remove its title assignments first. "+error.message)}
+ }));
+ target.querySelectorAll(".genre-assign").forEach(button=>button.addEventListener("click",async()=>{
+  const select=target.querySelector("[data-genre-add='"+button.dataset.id+"']"),titleId=select?.value;if(!titleId)return toast("Choose a title to assign.");
+  button.disabled=true;
+  try{
+   const result=await db.from("title_genres").upsert({title_id:titleId,genre_id:button.dataset.id},{onConflict:"title_id,genre_id"});if(result.error)throw result.error;
+   const category=genres.find(x=>x.id===button.dataset.id);
+   if(category){const titleRow=await db.from("titles").select("genre").eq("id",titleId).maybeSingle();if(titleRow.error)throw titleRow.error;const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(Boolean);if(!parts.some(x=>x.toLowerCase()===category.name.toLowerCase())){const update=await db.from("titles").update({genre:[...parts,category.name].join(", ")}).eq("id",titleId);if(update.error)throw update.error}}
+   toast("Category assigned.");await loadGenres();
+  }catch(error){toast("Assignment failed: "+error.message)}finally{button.disabled=false}
+ }));
+ target.querySelectorAll(".genre-unassign").forEach(button=>button.addEventListener("click",async()=>{
+  const select=target.querySelector("[data-genre-remove='"+button.dataset.id+"']"),titleId=select?.value;if(!titleId)return toast("Choose a title assignment to remove.");
+  button.disabled=true;
+  try{
+   const category=genres.find(x=>x.id===button.dataset.id);
+   const result=await db.from("title_genres").delete().eq("genre_id",button.dataset.id).eq("title_id",titleId);if(result.error)throw result.error;
+   if(category){const titleRow=await db.from("titles").select("genre").eq("id",titleId).maybeSingle();if(titleRow.error)throw titleRow.error;const parts=String(titleRow.data?.genre||"").split(",").map(x=>x.trim()).filter(x=>x&&x.toLowerCase()!==category.name.toLowerCase());const update=await db.from("titles").update({genre:parts.join(", ")||null}).eq("id",titleId);if(update.error)throw update.error}
+   toast("Category removed from title.");await loadGenres();
+  }catch(error){toast("Could not remove assignment: "+error.message)}finally{button.disabled=false}
+ }));
 }
 $("genreForm")?.addEventListener("submit",async event=>{
  event.preventDefault();const input=$("genreName"),name=input.value.trim();if(!name)return;
