@@ -259,7 +259,7 @@ async function requestPlayback(item,episodeId=null){
   });
  }
  }
- video.onloadedmetadata=()=>{const speed=Number(localStorage.getItem("novex_playback_rate")||"1");video.playbackRate=[0.75,1,1.25,1.5,1.75,2].includes(speed)?speed:1;const speedSelect=$("playerSpeedSelect");if(speedSelect)speedSelect.value=String(video.playbackRate);const saved=progressRecords.find(x=>x.title_id===item.id&&(x.episode_id||null)===(episodeId||null)&&!x.completed);if(saved&&Number(saved.position_seconds)>10&&Number(saved.position_seconds)<(video.duration||Infinity)-5){video.currentTime=Number(saved.position_seconds);$("watchStatus").textContent="Resuming from "+Math.floor(saved.position_seconds/60)+"m "+(saved.position_seconds%60)+"s."}else $("watchStatus").textContent=payload.playback?.mp4?"Secure original MP4 playback ready.":activeAnalyticsSession?"Secure adaptive playback ready. Viewer analytics is active.":"Secure adaptive playback ready. Analytics session tracking is awaiting media-worker secret setup."};
+ video.onloadedmetadata=()=>{const speed=Number(localStorage.getItem("novex_playback_rate")||"1");video.playbackRate=[0.75,1,1.25,1.5,1.75,2].includes(speed)?speed:1;const speedSelect=$("playerSpeedSelect");if(speedSelect)speedSelect.value=String(video.playbackRate);const saved=progressRecords.find(x=>x.title_id===item.id&&(x.episode_id||null)===(episodeId||null)&&!x.completed);if(saved&&Number(saved.position_seconds)>10&&Number(saved.position_seconds)<(video.duration||Infinity)-5){video.currentTime=Number(saved.position_seconds);$("watchStatus").textContent="Resuming from "+Math.floor(saved.position_seconds/60)+"m "+(saved.position_seconds%60)+"s."}else $("watchStatus").textContent=payload.playback?.mp4?"Secure original MP4 playback ready.":activeAnalyticsSession?"Secure adaptive playback ready. Viewer analytics is active.":"Secure adaptive playback ready. Analytics session tracking is awaiting media-worker secret setup.";const playAttempt=video.play();if(playAttempt&&typeof playAttempt.catch==="function")playAttempt.catch(()=>{$("watchStatus").textContent="Episode is ready. Press Play to begin playback."})};
  video.onplay=()=>{if(activeAnalyticsSession&&!heartbeatTimer){heartbeatTimer=setInterval(()=>{if(!video.paused)sendAnalyticsHeartbeat(true)},15000)}};
  video.ontimeupdate=()=>{if(!video.paused)saveWatchProgress(false)};video.onpause=()=>{saveWatchProgress(true);sendAnalyticsHeartbeat(false)};video.onended=()=>saveWatchProgress(true,true);
  video.onerror=()=>{$("watchStatus").textContent="The video could not be loaded. Check your connection and try again."};
@@ -302,8 +302,11 @@ async function openPlayer(item){
     select.append(option);
    }
    if(!select.options.length)throw Error("No episodes have been added yet.");$("episodeCount").textContent=select.options.length+" EPISODES";
-   const resume=progressRecords.find(x=>x.title_id===item.id&&x.episode_id&&!x.completed&&select.querySelector("option[value='"+x.episode_id+"']"));if(resume)select.value=resume.episode_id;
-   $("watchStatus").textContent=resume?"Your last episode is selected. Press Play episode to continue from your saved position.":"Choose an episode, then press Play episode.";
+   const resume=progressRecords.find(x=>x.title_id===item.id&&x.episode_id&&!x.completed&&select.querySelector("option[value='"+x.episode_id+"']"));
+   if(resume)select.value=resume.episode_id;
+   const firstEpisode=select.value;if(!firstEpisode)throw Error("No playable episodes are available yet.");
+   $("watchStatus").textContent=resume?"Resuming your last episode…":"Starting the first available episode…";
+   try{await requestPlayback(item,firstEpisode)}catch(playError){$("watchStatus").textContent=playError.message+" Choose an episode or retry playback.";}
   }catch(error){$("watchStatus").textContent=error.message}
  }else{
   try{await requestPlayback(item)}catch(error){$("watchStatus").textContent=error.message}
