@@ -881,86 +881,38 @@ async function ensureEnglishCaptions(env, videoId) {
   }
 }
 async function uploadStatus(request, env, auth, jobId) {
-  const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at&id=eq." +
-    jobId + "&requested_by=eq." + auth.user.id, {}, auth.token);
-  if (!jobRes.ok) return json({ error: "Unable to load upload status" }, 502);
-  const jobs = await jobRes.json();
-  const job = jobs[0];
-  if (!job) return json({ error: "Upload job not found" }, 404);
-  const assetRes = await sb(env, "/rest/v1/video_assets?select=provider,provider_video_id,provider_object_key,file_size_bytes&id=eq." + job.video_asset_id, {}, auth.token);
-  if (assetRes.ok) {
-    const asset = (await assetRes.json())[0];
-    if (asset?.provider === "cloudflare_r2" && !asset.provider_video_id) {
-      const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
-      if (object && object.size === asset.file_size_bytes && job.status === "completed" && !job.error_message) {
-        const owned = await ownedR2Job(env, auth, job.id);
-        if (!owned.error) {
-          const streamId = await startR2AdaptiveEncode(request, env, auth, job, owned.asset);
-          if (streamId) return json({ job: { ...job, status: "processing", provider_upload_id: streamId }, video: { ready_to_stream: true, processing_state: "encoding", file_size_bytes: object.size, adaptive_streaming: false, original_fallback: true } });
-        }
-      }
-      if (object && object.size === asset.file_size_bytes && job.status !== "completed") {
-        await updateRow(env, "video_assets", job.video_asset_id, { processing_status: "ready", available_qualities: ["original"] }, auth.token);
-        await updateRow(env, "novex_upload_jobs", job.id, { status: "completed", error_message: null }, auth.token);
-        return json({ job: { ...job, status: "completed", error_message: null }, video: { ready_to_stream: true, processing_state: "ready", file_size_bytes: object.size, quality: "original", adaptive_streaming: false, original_fallback: true } });
-      }
-      return json({ job, video: { ready_to_stream: Boolean(object), processing_state: object ? "ready" : "uploading", file_size_bytes: object?.size || null, quality: object ? "original" : null, adaptive_streaming: false, original_fallback: Boolean(object) } });
-    }
+  // This route is already protected by requireContentTeam. Use the service role
+  // for status reads so an authorized admin can inspect jobs created by another
+  // active team member; actual upload-part/cancel routes still enforce ownership.
+  const jobRes = await serviceSb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at,requested_by&id=eq." + jobId);
+  if (!jobRes?.ok) return json({ error: "Unable to load upload status." }, 502);
+  const job = (await jobRes.json())[0];
+  if (!job) return json({ error: "Upload job not found. This recovery record may have expired or been removed. Start a new upload only after checking whether its episode already has a ready video." }, 404);
+  if (job.status === "uploading" && job.requested_by !== auth.user.id) {
+    return json({ error: "This upload is still owned by another team member. Ask the original uploader to resume it, or cancel it from that account." }, 403);
   }
-  if (!job.provider_upload_id || !env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({ job });
-  const videoRes = await fetch("https://api.cloudflare.com/client/v4/accounts/" +
-    encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), {
-      headers: { "Authorization": "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN }
-    });
-  if (!videoRes.ok) return json({ job, message: "Stream status is temporarily unavailable" }, 502);
-  const payload = await videoRes.json();
-  const video = payload?.result;
-  if (!payload?.success || !video) return json({ job, message: "Stream did not return video details" }, 502);
-  const failed = video.status?.state === "error";
-  const ready = video.readyToStream === true;
-  const assetInfoRes = await sb(env, "/rest/v1/video_assets?select=title_id,episode_id,asset_kind,provider,provider_object_key&id=eq." + job.video_asset_id, {}, auth.token);
-  if (!assetInfoRes.ok) return json({ error: "Unable to load the uploaded asset record." }, 502);
-  const assetInfo = (await assetInfoRes.json())[0];
-  const hasR2Fallback = assetInfo?.provider === "cloudflare_r2" && Boolean(assetInfo.provider_object_key);
-  const assetStatus = failed ? (hasR2Fallback ? "ready" : "error") : (ready || hasR2Fallback ? "ready" : "processing");
-  const jobStatus = failed ? (hasR2Fallback ? "completed" : "failed") : (ready ? "completed" : "processing");
-  const assetPatch = { processing_status: assetStatus, duration_seconds: Number.isFinite(video.duration) ? Math.round(video.duration) : null };
-  if (failed && hasR2Fallback) assetPatch.provider_video_id = null;
-  if (assetInfo?.asset_kind === "main" && failed && !hasR2Fallback) assetPatch.is_primary = false;
-  if (assetInfo?.asset_kind === "main" && ready) {
-    const primaryQuery = new URLSearchParams({
-      title_id: "eq." + assetInfo.title_id,
-      asset_kind: "eq.main",
-      id: "neq." + job.video_asset_id
-    });
-    if (assetInfo.episode_id) primaryQuery.set("episode_id", "eq." + assetInfo.episode_id);
-    else primaryQuery.set("episode_id", "is.null");
-    const clearPrevious = await sb(env, "/rest/v1/video_assets?" + primaryQuery.toString(), {
-      method: "PATCH",
-      headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ is_primary: false })
-    }, auth.token);
-    if (!clearPrevious.ok) return json({ error: "The new main video is ready, but the previous primary asset could not be switched safely." }, 502);
-    assetPatch.is_primary = true;
-  }
-  const reason = video.status?.errorReasonText || "Stream processing failed";
-  const jobPatch = { status: jobStatus, error_message: failed ? (hasR2Fallback ? "Adaptive encoding failed; original MP4 remains available: " + reason : reason) : null, ...(failed && hasR2Fallback ? { provider_upload_id: null } : {}) };
-  if (!await updateRow(env, "video_assets", job.video_asset_id, assetPatch, auth.token)) return json({ error: "Could not save the latest video processing state." }, 502);
-  await updateRow(env, "novex_upload_jobs", job.id, jobPatch, auth.token);
-  if (failed && hasR2Fallback && job.provider_upload_id) await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), { method: "DELETE", headers: { Authorization: "Bearer " + env.CLOUDFLARE_STREAM_API_TOKEN } }).catch(() => {});
-  const captions = ready ? await ensureEnglishCaptions(env, job.provider_upload_id) : null;
-  return json({
-    job: { ...job, status: jobStatus, error_message: jobPatch.error_message },
-    video: {
-      ready_to_stream: ready || hasR2Fallback,
-      processing_state: video.status?.state || "unknown",
-      duration_seconds: video.duration || null,
-      thumbnail: video.thumbnail || null,
-      adaptive_streaming: ready,
-      original_fallback: hasR2Fallback,
-      captions
+  const assetRes = await serviceSb(env, "/rest/v1/video_assets?select=provider,provider_video_id,provider_object_key,file_size_bytes,processing_status&id=eq." + job.video_asset_id);
+  if (!assetRes?.ok) return json({ error: "Unable to load the uploaded asset record." }, 502);
+  const asset = (await assetRes.json())[0];
+  if (asset?.provider === "cloudflare_r2") {
+    const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
+    const verified = Boolean(object && Number(object.size) === Number(asset.file_size_bytes));
+    if (verified) {
+      return json({job:{id:job.id,status:job.status==="completed"?"completed":job.status,error_message:job.error_message,created_at:job.created_at,updated_at:job.updated_at},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:object.size,quality:"original",adaptive_streaming:false,original_fallback:true}});
     }
-  });
+    if (job.status === "completed") return json({job,video:{ready_to_stream:false,processing_state:"error",quality:null,adaptive_streaming:false},message:"The R2 object is missing or its size does not match the saved upload."},502);
+    return json({job,video:{ready_to_stream:false,processing_state:"uploading",quality:null,adaptive_streaming:false}});
+  }
+  if (!job.provider_upload_id || !env.CLOUDFLARE_STREAM_API_TOKEN || !env.CLOUDFLARE_ACCOUNT_ID) return json({job});
+  const videoRes = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID) + "/stream/" + encodeURIComponent(job.provider_upload_id), {headers:{Authorization:"Bearer "+env.CLOUDFLARE_STREAM_API_TOKEN}});
+  if (!videoRes.ok) return json({job,message:"Stream status is temporarily unavailable"},502);
+  const payload=await videoRes.json(),video=payload?.result;
+  if(!payload?.success||!video)return json({job,message:"Stream did not return video details"},502);
+  const failed=video.status?.state==="error",ready=video.readyToStream===true;
+  const assetInfoRes=await serviceSb(env,"/rest/v1/video_assets?select=title_id,episode_id,asset_kind,provider,provider_object_key&id=eq."+job.video_asset_id);
+  if(!assetInfoRes?.ok)return json({error:"Unable to load the uploaded asset record."},502);
+  const assetInfo=(await assetInfoRes.json())[0],hasR2Fallback=assetInfo?.provider==="cloudflare_r2"&&Boolean(assetInfo.provider_object_key);
+  return json({job:{id:job.id,status:failed?(hasR2Fallback?"completed":"failed"):(ready?"completed":"processing"),error_message:failed?(hasR2Fallback?"Adaptive encoding failed; original MP4 remains available.":(video.status?.errorReasonText||"Stream processing failed")):null},video:{ready_to_stream:ready||hasR2Fallback,processing_state:video.status?.state||"unknown",duration_seconds:video.duration||null,thumbnail:video.thumbnail||null,adaptive_streaming:ready,original_fallback:hasR2Fallback}});
 }
 export default {
   async fetch(request, env) {
