@@ -368,3 +368,79 @@ main{margin:70px 0 0;min-width:0;overflow:hidden}main>header{height:60px;display
  #watchDialog[data-device="phone"] .player-main{min-height:0;overflow-y:auto}
  #watchDialog[data-device="phone"] .episode-rail{overflow-y:auto;border-top:0;border-left:1px solid #30313b}
 }
+
+/* Novex Stream cinematic refresh — additive overrides; catalogue structure remains unchanged */
+:root{--bg:#0A0A0A;--panel:#141414;--panel2:#1b1b1b;--line:#262626;--text:#fff;--muted:#B3B3B3;--red:#E50914;--red2:#B20710}
+html,body{background:#0A0A0A}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #E50914;outline-offset:3px}
+#sidebar{background:rgba(10,10,10,.96);border-color:#262626}
+#sidebar .brand b,.novex-splash-logo{background:linear-gradient(145deg,#E50914,#B20710);box-shadow:0 10px 34px #e5091438}
+#sidebar>.nav:hover,#sidebar>.nav.active{background:#261012;color:#fff}
+#sidebar>.nav.active{box-shadow:inset 0 -2px #E50914}
+main>header{background:rgba(10,10,10,.96);border-color:#262626}
+#search{background:#141414;border-color:#333}
+#search:focus{border-color:#E50914;box-shadow:0 0 0 3px #e5091420}
+.hero{background:#0A0A0A}
+.hero-backdrop{background-position:center 28%;transition:opacity .35s ease,transform 8s ease;animation:novex-hero-enter .75s ease both}
+.hero-shade{background:linear-gradient(90deg,#0a0a0af5 0%,#0a0a0ae0 29%,#0a0a0a7a 58%,#0a0a0a08 100%),linear-gradient(0deg,#0a0a0a 0%,#0a0a0a18 26%,transparent 62%,#0a0a0a35 100%)}
+.hero-copy label,.heading label{color:#ff4650}
+.hero-copy h1 em{color:#E50914}
+.hero-meta span{background:#0a0a0a88;border-color:#ffffff2b}
+.hero-actions button:first-child{background:#E50914;color:#fff}
+.hero-actions button:first-child:hover{background:#B20710}
+.hero-actions .hero-secondary{background:#262626b8;border-color:#ffffff36}
+.hero-indicators button.active{background:#E50914}
+.filter:hover,.filter.active{border-color:#8d171d;background:#2b1013;color:#fff}
+.poster{border-color:#262626;background:linear-gradient(145deg,#202020,#111)}
+.card:hover .poster{border-color:#E50914;box-shadow:0 12px 30px #e5091425}
+.saved-actions .save-toggle:hover,.watch-now:hover{border-color:#E50914}
+#toast{border-color:#5b2025;background:#171010}
+@keyframes novex-hero-enter{from{opacity:.45;transform:scale(1.045)}to{opacity:1;transform:scale(1.015)}}
+.title-shelf,.card{animation:novex-fade-up .35s ease both}
+@keyframes novex-fade-up{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+/* Custom Novex playback controls layered over the existing video source */
+.video-stage{isolation:isolate}
+.video-stage video{position:relative;z-index:1}
+.player-controls{position:absolute;z-index:4;right:0;bottom:0;left:0;padding:42px 17px 13px;background:linear-gradient(0deg,#000e 0%,#0009 58%,transparent 100%);opacity:1;transform:translateY(0);transition:opacity .22s ease,transform .22s ease}
+.player-controls.is-hidden{opacity:0;transform:translateY(8px);pointer-events:none}
+.player-seek-row{display:flex;align-items:center;gap:12px}
+.player-seek-row input,.player-volume input{width:100%;min-width:0;height:4px;margin:0;accent-color:#E50914;cursor:pointer}
+.player-seek-row input{background:linear-gradient(90deg,#E50914 var(--played,0%),#ffffff4a var(--played,0%),#ffffff4a var(--buffered,0%),#ffffff25 var(--buffered,0%));appearance:none;border-radius:99px}
+.player-seek-row input::-webkit-slider-thumb,.player-volume input::-webkit-slider-thumb{appearance:none;width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid #E50914;box-shadow:0 0 0 2px #0008}
+.player-seek-row input::-moz-range-thumb,.player-volume input::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid #E50914}
+.player-seek-row span{flex:none;color:#eee;font-size:10px;font-variant-numeric:tabular-nums}
+.player-controls-main{display:flex;align-items:center;gap:9px;margin-top:12px}
+.player-controls-main button{display:grid;place-items:center;min-width:34px;height:32px;padding:0 8px;border:1px solid #ffffff20;border-radius:6px;background:#171717a8;color:#fff;font-size:12px;font-weight:700;backdrop-filter:blur(8px);transition:background .16s,border-color .16s}
+.player-controls-main button:hover{background:#E50914;border-color:#E50914}
+.player-volume{display:flex;align-items:center;gap:8px;width:130px}
+.player-volume button{flex:none}
+.player-controls-main .player-volume input{width:75px}
+.player-controls-spacer{flex:1}
+.player-loading{position:absolute;z-index:3;top:50%;left:50%;display:flex;flex-direction:column;align-items:center;gap:12px;transform:translate(-50%,-50%);color:#fff;text-shadow:0 2px 10px #000;font-size:11px;pointer-events:none}
+.player-loading[hidden]{display:none}
+.player-loading span{width:38px;height:38px;border:3px solid #ffffff35;border-top-color:#E50914;border-radius:50%;animation:novex-spin .8s linear infinite}
+@keyframes novex-spin{to{transform:rotate(360deg)}}
+.player-device-tools select:focus,.novex-player select:focus{border-color:#E50914}
+.novex-player .watch-header{background:linear-gradient(105deg,#191010,#101010 58%,#0d0d0d);border-color:#262626}
+.player-live-dot{background:#E50914;box-shadow:0 0 0 5px #E509141c,0 0 18px #E5091480}
+.novex-player #playSelectedEpisode,.novex-player #downloadSelectedEpisode{background:#241012;border-color:#6b1a20}
+.novex-player #playSelectedEpisode:hover,.novex-player #downloadSelectedEpisode:hover{background:#B20710;border-color:#B20710}
+@media(max-width:680px){
+ .hero{height:clamp(430px,118vw,520px)}
+ .hero-backdrop{background-position:62% center}
+ .hero-shade{background:linear-gradient(90deg,#0a0a0af0 0%,#0a0a0acb 56%,#0a0a0a3d 100%),linear-gradient(0deg,#0a0a0a 0%,transparent 75%)}
+ .hero-copy{bottom:48px}
+ .hero-copy h1{font-size:clamp(34px,9vw,42px)}
+ .hero-actions{flex-wrap:wrap}
+ .player-controls{padding:34px 9px 9px}
+ .player-controls-main{gap:5px;margin-top:9px}
+ .player-controls-main button{min-width:30px;height:30px;padding:0 6px;font-size:10px}
+ .player-volume{width:auto;gap:4px}
+ .player-controls-main .player-volume input{width:48px}
+ .player-seek-row{gap:7px}
+ .player-seek-row span{font-size:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+ .player-controls.is-hidden{transform:none}
+}
