@@ -72,6 +72,51 @@ function populateQualityLevels(){
  for(const item of levels){const option=document.createElement("option");option.value=String(item.index);option.textContent=item.level.height?item.level.height+"p":Math.round((item.level.bitrate||0)/1000)+" kbps";select.append(option)}
  select.disabled=false;select.value="-1";
 }
+
+function playerTimeLabel(value){if(!Number.isFinite(value)||value<0)return "00:00";const seconds=Math.floor(value);const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;return hours?String(hours).padStart(2,"0")+":"+String(minutes).padStart(2,"0")+":"+String(rest).padStart(2,"0"):String(minutes).padStart(2,"0")+":"+String(rest).padStart(2,"0")}
+function refreshPlayerControls(){
+ const video=$("watchVideo"),seek=$("playerSeek"),time=$("playerTime"),play=$("playerTogglePlay"),mute=$("playerMute"),volume=$("playerVolume"),pip=$("playerPip"),loading=$("playerLoading");
+ if(!video||!seek)return;
+ const duration=Number.isFinite(video.duration)?video.duration:0,position=Number(video.currentTime)||0,played=duration?position/duration*100:0;
+ let buffered=played;if(video.buffered?.length&&duration){try{buffered=Math.max(played,video.buffered.end(video.buffered.length-1)/duration*100)}catch{}}
+ seek.value=String(duration?Math.round(played*10):0);seek.style.setProperty("--played",played+"%");seek.style.setProperty("--buffered",buffered+"%");
+ seek.title=playerTimeLabel(position)+" / "+playerTimeLabel(duration);
+ if(time)time.textContent=playerTimeLabel(position)+" / "+playerTimeLabel(duration);
+ if(play){play.textContent=video.paused?"▶":"Ⅱ";play.setAttribute("aria-label",video.paused?"Play":"Pause")}
+ if(mute){mute.textContent=video.muted||video.volume===0?"◖×":"◖))";mute.setAttribute("aria-label",video.muted?"Unmute":"Mute")}
+ if(volume&&document.activeElement!==volume)volume.value=String(video.muted?0:video.volume);
+ if(pip)pip.hidden=!(document.pictureInPictureEnabled&&typeof video.requestPictureInPicture==="function");
+ if(loading)loading.hidden=!(video.readyState<3&&!video.paused&&!video.ended);
+}
+let playerControlsTimer=null;
+function revealPlayerControls(){
+ const stage=document.querySelector(".video-stage"),controls=$("playerControls");if(!stage||!controls)return;
+ controls.classList.remove("is-hidden");if(playerControlsTimer)clearTimeout(playerControlsTimer);
+ if(!$("watchVideo").paused){playerControlsTimer=setTimeout(()=>{if(!$("watchVideo").paused&&!controls.matches(":focus-within")&&!stage.matches(":hover"))controls.classList.add("is-hidden")},2400)}
+}
+function populateAudioTracks(){
+ const select=$("playerAudioSelect");if(!select)return;
+ const tracks=activeHls?.audioTracks||[],previous=Number(select.value);
+ select.replaceChildren();const fallback=document.createElement("option");fallback.value="-1";fallback.textContent="Default audio";select.append(fallback);
+ tracks.forEach((track,index)=>{const option=document.createElement("option");option.value=String(index);option.textContent=track.name||track.lang||("Audio "+(index+1));select.append(option)});
+ select.disabled=tracks.length<2;select.value=previous>=0&&previous<tracks.length?String(previous):"-1";
+}
+function setupNovexPlayerControls(){
+ const video=$("watchVideo"),stage=document.querySelector(".video-stage");if(!video||!stage||stage.dataset.controlsReady)return;stage.dataset.controlsReady="true";
+ $("playerTogglePlay").addEventListener("click",()=>{if(video.paused)video.play().catch(()=>{});else video.pause();revealPlayerControls()});
+ $("playerRewind").addEventListener("click",()=>{video.currentTime=Math.max(0,(video.currentTime||0)-10);revealPlayerControls()});
+ $("playerForward").addEventListener("click",()=>{video.currentTime=Math.min(video.duration||Infinity,(video.currentTime||0)+10);revealPlayerControls()});
+ $("playerSeek").addEventListener("input",event=>{if(Number.isFinite(video.duration)&&video.duration>0)video.currentTime=Number(event.target.value)/1000*video.duration;refreshPlayerControls()});
+ $("playerSeek").addEventListener("pointermove",event=>{const rect=event.currentTarget.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));event.currentTarget.title=playerTimeLabel(fraction*(video.duration||0))});
+ $("playerMute").addEventListener("click",()=>{video.muted=!video.muted;refreshPlayerControls()});
+ $("playerVolume").addEventListener("input",event=>{video.volume=Number(event.target.value);video.muted=video.volume===0;refreshPlayerControls()});
+ $("playerPip").addEventListener("click",async()=>{try{if(document.pictureInPictureElement)await document.exitPictureInPicture();else if(document.pictureInPictureEnabled)await video.requestPictureInPicture()}catch(error){toast("Picture-in-picture is unavailable in this browser.")}});
+ $("playerStageFullscreen").addEventListener("click",togglePlayerFullscreen);
+ ["play","pause","timeupdate","progress","loadedmetadata","volumechange","durationchange","waiting","playing","canplay","ended","emptied"].forEach(name=>video.addEventListener(name,()=>{refreshPlayerControls();if(name==="play"||name==="pause"||name==="waiting"||name==="playing")revealPlayerControls()}));
+ stage.addEventListener("pointermove",revealPlayerControls,{passive:true});stage.addEventListener("pointerdown",revealPlayerControls,{passive:true});stage.addEventListener("focusin",revealPlayerControls);stage.addEventListener("mouseleave",()=>{if(!video.paused&&!$("playerControls").matches(":focus-within"))$("playerControls").classList.add("is-hidden")});
+ $("playerAudioSelect").addEventListener("change",event=>{if(activeHls){const index=Number(event.target.value);if(Number.isInteger(index)&&index>=0&&index<activeHls.audioTracks.length)activeHls.audioTrack=index}});
+ refreshPlayerControls();
+}
 async function togglePlayerFullscreen(){
  const dialog=$("watchDialog"),video=$("watchVideo");
  try{
@@ -181,8 +226,9 @@ async function requestPlayback(item,episodeId=null){
   if(!Hls.isSupported())throw Error("This browser does not support HLS playback. Try an updated Chrome, Firefox or Safari browser.");
   activeHls=new Hls({enableWorker:true,capLevelToPlayerSize:true});
   activeHls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,populateSubtitleTracks);
+  activeHls.on(Hls.Events.AUDIO_TRACKS_UPDATED,populateAudioTracks);
   activeHls.on(Hls.Events.LEVELS_UPDATED,populateQualityLevels);
-  activeHls.on(Hls.Events.MANIFEST_PARSED,()=>{populateSubtitleTracks();populateQualityLevels()});
+  activeHls.on(Hls.Events.MANIFEST_PARSED,()=>{populateSubtitleTracks();populateQualityLevels();populateAudioTracks()});
   activeHls.loadSource(manifest);
   activeHls.attachMedia(video);
   activeHls.on(Hls.Events.ERROR,(_event,data)=>{
@@ -265,6 +311,7 @@ $("closeWatch").addEventListener("click",()=>$("watchDialog").close());
 $("playerFullscreen").addEventListener("click",togglePlayerFullscreen);
 $("playerQualitySelect").addEventListener("change",event=>{if(activeHls)activeHls.currentLevel=Number(event.target.value)});
 $("playerSpeedSelect").addEventListener("change",event=>{const speed=Number(event.target.value);if([0.75,1,1.25,1.5,1.75,2].includes(speed)){$("watchVideo").playbackRate=speed;localStorage.setItem("novex_playback_rate",String(speed))}});
+setupNovexPlayerControls();
 $("watchDialog").addEventListener("keydown",handlePlayerKeyboard);
 document.addEventListener("fullscreenchange",()=>{const full=document.fullscreenElement===$("watchDialog"),button=$("playerFullscreen");if(button){button.textContent=full?"⤢":"⛶";button.title=full?"Exit fullscreen":"Enter fullscreen";button.setAttribute("aria-label",button.title)}});
 window.addEventListener("resize",()=>{applyPlayerDeviceProfile()},{passive:true});
