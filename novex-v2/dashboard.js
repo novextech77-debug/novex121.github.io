@@ -121,18 +121,20 @@ function setupNovexPlayerControls(){
  refreshPlayerControls();
 }
 async function togglePlayerFullscreen(){
- const dialog=$("watchDialog"),video=$("watchVideo");
- const isDialogFullscreen=()=>document.fullscreenElement===dialog||document.webkitFullscreenElement===dialog;
+ const dialog=$("watchDialog"),stage=dialog?.querySelector(".video-stage"),video=$("watchVideo");
+ const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+ const isPlayerFullscreen=()=>fullscreenElement()===stage||fullscreenElement()===dialog;
  try{
-  if(isDialogFullscreen()){
+  if(isPlayerFullscreen()){
    if(document.exitFullscreen)await document.exitFullscreen();
    else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
    try{screen.orientation?.unlock?.()}catch{}
    return;
   }
-  const request=dialog.requestFullscreen||dialog.webkitRequestFullscreen;
+  // Expand the video stage itself so the picture fills the display, not just the player window.
+  const target=stage||dialog,request=target?.requestFullscreen||target?.webkitRequestFullscreen;
   if(request){
-   await request.call(dialog,{navigationUI:"hide"});
+   await request.call(target,{navigationUI:"hide"});
    if(dialog.dataset.device==="phone"){try{await screen.orientation?.lock?.("landscape")}catch{}}
    return;
   }
@@ -140,7 +142,7 @@ async function togglePlayerFullscreen(){
   toast("Fullscreen is not supported by this browser.");
  }catch(error){
   if(video?.webkitEnterFullscreen){try{video.webkitEnterFullscreen();return}catch{}}
-  toast("Fullscreen could not be opened. Try your browser's fullscreen control.");
+  toast("Fullscreen could not be opened. Check your browser's site permissions and try again.");
  }
 }
 function handlePlayerKeyboard(event){
@@ -157,7 +159,7 @@ function handlePlayerKeyboard(event){
  else if(event.key==="ArrowLeft"){event.preventDefault();video.currentTime=Math.max(0,video.currentTime-10)}
  else if(event.key.toLowerCase()==="m"){event.preventDefault();video.muted=!video.muted}
  else if(event.key.toLowerCase()==="f"){event.preventDefault();togglePlayerFullscreen()}
- else if(event.key==="Escape"||event.key==="Backspace"){if(document.fullscreenElement===dialog){document.exitFullscreen().catch(()=>{});try{screen.orientation?.unlock?.()}catch{}}else dialog.close()}
+ else if(event.key==="Escape"||event.key==="Backspace"){const full=document.fullscreenElement||document.webkitFullscreenElement;if(full&&(full===dialog||dialog.contains(full))){if(document.exitFullscreen)document.exitFullscreen().catch(()=>{});else if(document.webkitExitFullscreen)document.webkitExitFullscreen();try{screen.orientation?.unlock?.()}catch{}}else dialog.close()}
 }
 
 function resetSubtitleControls(){
@@ -330,13 +332,13 @@ $("playerQualitySelect").addEventListener("change",event=>{if(activeHls)activeHl
 $("playerSpeedSelect").addEventListener("change",event=>{const speed=Number(event.target.value);if([0.75,1,1.25,1.5,1.75,2].includes(speed)){$("watchVideo").playbackRate=speed;localStorage.setItem("novex_playback_rate",String(speed))}});
 setupNovexPlayerControls();
 $("watchDialog").addEventListener("keydown",handlePlayerKeyboard);
-const syncPlayerFullscreenButtons=()=>{const dialog=$("watchDialog"),full=document.fullscreenElement===dialog||document.webkitFullscreenElement===dialog;["playerFullscreen","playerStageFullscreen"].forEach(id=>{const button=$(id);if(button){button.textContent=full?"⤢":"⛶";button.title=full?"Exit fullscreen":"Expand player";button.setAttribute("aria-label",button.title)}})};document.addEventListener("fullscreenchange",syncPlayerFullscreenButtons);document.addEventListener("webkitfullscreenchange",syncPlayerFullscreenButtons);
+const syncPlayerFullscreenButtons=()=>{const dialog=$("watchDialog"),stage=dialog?.querySelector(".video-stage"),full=(document.fullscreenElement||document.webkitFullscreenElement)===stage||(document.fullscreenElement||document.webkitFullscreenElement)===dialog;["playerFullscreen","playerStageFullscreen"].forEach(id=>{const button=$(id);if(button){button.textContent=full?"⤢":"⛶";button.title=full?"Exit fullscreen":"Expand player";button.setAttribute("aria-label",button.title)}})};document.addEventListener("fullscreenchange",syncPlayerFullscreenButtons);document.addEventListener("webkitfullscreenchange",syncPlayerFullscreenButtons);
 window.addEventListener("resize",()=>{applyPlayerDeviceProfile()},{passive:true});
 window.addEventListener("orientationchange",()=>{if(getPlayerDeviceMode()==="auto")applyPlayerDeviceProfile()},{passive:true});
 $("watchDialog").addEventListener("close",()=>{const q=$("playerQualitySelect");if(q){q.replaceChildren();const o=document.createElement("option");o.value="-1";o.textContent="Auto";q.append(o);q.disabled=true}});
 applyPlayerDeviceProfile();
 
-$("watchDialog").addEventListener("close",()=>{if(document.fullscreenElement===$("watchDialog")&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});try{screen.orientation?.unlock?.()}catch{}saveWatchProgress(true);if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null}activeAnalyticsSession=null;analyticsAccessToken=null;activeTitle=null;activeEpisodeId=null;clearVideo()});
+$("watchDialog").addEventListener("close",()=>{const full=document.fullscreenElement||document.webkitFullscreenElement;if(full&&$("watchDialog").contains(full)){if(document.exitFullscreen)document.exitFullscreen().catch(()=>{});else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}try{screen.orientation?.unlock?.()}catch{}saveWatchProgress(true);if(heartbeatTimer){clearInterval(heartbeatTimer);heartbeatTimer=null}activeAnalyticsSession=null;analyticsAccessToken=null;activeTitle=null;activeEpisodeId=null;clearVideo()});
 async function start(){
  try{
   const authResult=await withTimeout(supabase.auth.getSession(),10000,"Account connection is taking longer than expected. Please refresh and try again.");
