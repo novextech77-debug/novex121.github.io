@@ -94,3 +94,5 @@ input:focus,select:focus,textarea:focus{outline:2px solid #E50914;outline-offset
 .genre-assignment select{min-width:0;max-width:240px;padding:7px;border:1px solid #38343a;border-radius:6px;background:#101010;color:#eee;font-size:10px}
 .genre-assignment button{font-size:9px;padding:7px 9px}
 @media(max-width:800px){.genre-assignment{grid-template-columns:minmax(0,1fr) auto}.genre-assignment select{max-width:none}}
+
+#genresTable{overflow:auto}
