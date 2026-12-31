@@ -122,12 +122,26 @@ function setupNovexPlayerControls(){
 }
 async function togglePlayerFullscreen(){
  const dialog=$("watchDialog"),video=$("watchVideo");
+ const isDialogFullscreen=()=>document.fullscreenElement===dialog||document.webkitFullscreenElement===dialog;
  try{
-  if(document.fullscreenElement===dialog){await document.exitFullscreen();try{screen.orientation?.unlock?.()}catch{}return}
-  if(dialog.requestFullscreen){await dialog.requestFullscreen({navigationUI:"hide"});if(dialog.dataset.device==="phone"){try{await screen.orientation?.lock?.("landscape")}catch{}}}
-  else if(video?.webkitEnterFullscreen)video.webkitEnterFullscreen();
-  else toast("Fullscreen is not supported by this browser.");
- }catch(error){if(video?.webkitEnterFullscreen)video.webkitEnterFullscreen();else toast("Fullscreen could not be opened. Use your browser's fullscreen controls.")}
+  if(isDialogFullscreen()){
+   if(document.exitFullscreen)await document.exitFullscreen();
+   else if(document.webkitExitFullscreen)document.webkitExitFullscreen();
+   try{screen.orientation?.unlock?.()}catch{}
+   return;
+  }
+  const request=dialog.requestFullscreen||dialog.webkitRequestFullscreen;
+  if(request){
+   await request.call(dialog,{navigationUI:"hide"});
+   if(dialog.dataset.device==="phone"){try{await screen.orientation?.lock?.("landscape")}catch{}}
+   return;
+  }
+  if(video?.webkitEnterFullscreen){video.webkitEnterFullscreen();return}
+  toast("Fullscreen is not supported by this browser.");
+ }catch(error){
+  if(video?.webkitEnterFullscreen){try{video.webkitEnterFullscreen();return}catch{}}
+  toast("Fullscreen could not be opened. Try your browser's fullscreen control.");
+ }
 }
 function handlePlayerKeyboard(event){
  const dialog=$("watchDialog");if(!dialog?.open)return;
@@ -316,7 +330,7 @@ $("playerQualitySelect").addEventListener("change",event=>{if(activeHls)activeHl
 $("playerSpeedSelect").addEventListener("change",event=>{const speed=Number(event.target.value);if([0.75,1,1.25,1.5,1.75,2].includes(speed)){$("watchVideo").playbackRate=speed;localStorage.setItem("novex_playback_rate",String(speed))}});
 setupNovexPlayerControls();
 $("watchDialog").addEventListener("keydown",handlePlayerKeyboard);
-document.addEventListener("fullscreenchange",()=>{const full=document.fullscreenElement===$("watchDialog"),button=$("playerFullscreen");if(button){button.textContent=full?"⤢":"⛶";button.title=full?"Exit fullscreen":"Enter fullscreen";button.setAttribute("aria-label",button.title)}});
+const syncPlayerFullscreenButtons=()=>{const dialog=$("watchDialog"),full=document.fullscreenElement===dialog||document.webkitFullscreenElement===dialog;["playerFullscreen","playerStageFullscreen"].forEach(id=>{const button=$(id);if(button){button.textContent=full?"⤢":"⛶";button.title=full?"Exit fullscreen":"Expand player";button.setAttribute("aria-label",button.title)}})};document.addEventListener("fullscreenchange",syncPlayerFullscreenButtons);document.addEventListener("webkitfullscreenchange",syncPlayerFullscreenButtons);
 window.addEventListener("resize",()=>{applyPlayerDeviceProfile()},{passive:true});
 window.addEventListener("orientationchange",()=>{if(getPlayerDeviceMode()==="auto")applyPlayerDeviceProfile()},{passive:true});
 $("watchDialog").addEventListener("close",()=>{const q=$("playerQualitySelect");if(q){q.replaceChildren();const o=document.createElement("option");o.value="-1";o.textContent="Auto";q.append(o);q.disabled=true}});
