@@ -36,6 +36,27 @@ $("genreForm")?.addEventListener("submit",async event=>{
  finally{button.disabled=false}
 });
 $("refreshGenres")?.addEventListener("click",loadGenres);
+
+function setupAdminDropzones(){
+ const configs=[["videoFile",1024*1024*1024],["artworkFile",8*1024*1024],["bulkVideoFiles",1024*1024*1024]];
+ configs.forEach(([id,maxBytes])=>{
+  const input=$(id),label=input?.closest("label");if(!input||!label||label.dataset.dropReady)return;
+  label.dataset.dropReady="true";label.classList.add("novex-dropzone");
+  const hint=document.createElement("span");hint.className="drop-hint";hint.textContent="Drag files here or tap to browse";label.append(hint);
+  ["dragenter","dragover"].forEach(type=>label.addEventListener(type,event=>{event.preventDefault();label.classList.add("is-dragging")}));
+  ["dragleave","dragend"].forEach(type=>label.addEventListener(type,event=>{event.preventDefault();if(!label.contains(event.relatedTarget))label.classList.remove("is-dragging")}));
+  label.addEventListener("drop",event=>{
+   event.preventDefault();label.classList.remove("is-dragging");
+   const incoming=[...(event.dataTransfer?.files||[])];if(!incoming.length)return;
+   const valid=incoming.filter(file=>{const ok=id==="artworkFile"?/^image\\/(jpeg|png|webp|avif)$/.test(file.type):/^video\\/mp4$/.test(file.type)||/\\.mp4$/i.test(file.name);if(!ok){toast(file.name+": unsupported file type.");return false}if(file.size>maxBytes){toast(file.name+": file exceeds the "+(maxBytes/(1024*1024))+" MB limit.");return false}return true});
+   if(!valid.length)return;
+   const transfer=new DataTransfer();if(input.multiple&&input.files)Array.from(input.files).forEach(file=>transfer.items.add(file));valid.forEach(file=>transfer.items.add(file));
+   input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));hint.textContent=valid.length+" file(s) selected";
+  });
+  input.addEventListener("change",()=>{hint.textContent=input.files?.length?input.files.length+" file(s) selected":"Drag files here or tap to browse"});
+ });
+}
+setupAdminDropzones();
 async function load(){
  const [a,b,o]=await Promise.all([
   withTimeout(db.from("titles").select("id,title,content_type,status,release_year,created_at,tmdb_id,tmdb_media_type,poster_object_key,backdrop_object_key").order("created_at",{ascending:false}),"Content library"),
