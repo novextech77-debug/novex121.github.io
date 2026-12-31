@@ -84,3 +84,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid #E50914;outline-offset
 #toast{background:#1c1012;border-color:#642027}
 #mediaPanel progress{accent-color:#E50914}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Admin upload drop zones and category assignment layout */
+.novex-dropzone{position:relative;display:grid!important;gap:10px!important;padding:15px!important;border:1px dashed #5b3036!important;border-radius:10px;background:#151012;transition:border-color .18s,background .18s}
+.novex-dropzone.is-dragging{border-color:#E50914!important;background:#2a1114;box-shadow:0 0 0 3px #E5091420}
+.novex-dropzone .drop-hint{color:#e6a4aa;font-size:10px;letter-spacing:.3px}
+.novex-dropzone input[type=file]{width:100%;max-width:100%;padding:8px;background:#0b0b0d;border:1px solid #393037;border-radius:7px}
+.genre-assignment{display:grid;grid-template-columns:minmax(130px,1fr) auto;gap:6px;min-width:230px}
+.genre-assignment select{min-width:0;max-width:240px;padding:7px;border:1px solid #38343a;border-radius:6px;background:#101010;color:#eee;font-size:10px}
+.genre-assignment button{font-size:9px;padding:7px 9px}
+@media(max-width:800px){.genre-assignment{grid-template-columns:minmax(0,1fr) auto}.genre-assignment select{max-width:none}}
