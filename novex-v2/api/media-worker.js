@@ -177,7 +177,7 @@ async function completeR2(request,env,auth,id){const p=await readJson(request,25
 const a=await updateRow(env,"video_assets",asset.id,{processing_status:"ready",is_primary:asset.asset_kind==="main",available_qualities:["original"],provider_video_id:null},auth.token);
 const j=await updateRow(env,"novex_upload_jobs",job.id,{status:"completed",provider_upload_id:null,error_message:null},auth.token);
 if(!a||!j)return json({error:"Video stored but database status could not be finalized."},502);
-return json({job:{id:job.id,status:"completed"},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:obj.size,quality:"original",adaptive_streaming:false,encoding_fallback:true}})}
+return json({job:{id:job.id,status:"completed"},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:obj.size,quality:"original",adaptive_streaming:false,encoding_fallback:false,original_fallback:false}})}
 async function serveR2(request,env,id){
  if(!env.NOVEX_MEDIA||!env.MEDIA_SIGNING_SECRET)return new Response("Media service unavailable",{status:503});
  const claims=await verifyMedia(env,new URL(request.url).searchParams.get("token"));
@@ -881,9 +881,9 @@ async function ensureEnglishCaptions(env, videoId) {
   }
 }
 async function uploadStatus(request, env, auth, jobId) {
-  // This route is already protected by requireContentTeam. Use the service role
-  // for status reads so an authorized admin can inspect jobs created by another
-  // active team member; actual upload-part/cancel routes still enforce ownership.
+  // This route is protected by requireContentTeam. Status reads use the
+  // authenticated team session and the upload-job RLS policy; active upload
+  // part/cancel operations continue to enforce uploader ownership.
   const jobRes = await sb(env, "/rest/v1/novex_upload_jobs?select=id,status,video_asset_id,provider_upload_id,error_message,created_at,updated_at,requested_by&id=eq." + jobId, {}, auth.token);
   if (!jobRes?.ok) return json({ error: "Unable to load upload status." }, 502);
   const job = (await jobRes.json())[0];
@@ -898,7 +898,7 @@ async function uploadStatus(request, env, auth, jobId) {
     const object = asset.provider_object_key && env.NOVEX_MEDIA ? await env.NOVEX_MEDIA.head(asset.provider_object_key) : null;
     const verified = Boolean(object && Number(object.size) === Number(asset.file_size_bytes));
     if (verified) {
-      return json({job:{id:job.id,status:job.status==="completed"?"completed":job.status,error_message:job.error_message,created_at:job.created_at,updated_at:job.updated_at},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:object.size,quality:"original",adaptive_streaming:false,original_fallback:true}});
+      return json({job:{id:job.id,status:job.status==="completed"?"completed":job.status,error_message:job.error_message,created_at:job.created_at,updated_at:job.updated_at},video:{ready_to_stream:true,processing_state:"ready",file_size_bytes:object.size,quality:"original",adaptive_streaming:false,original_fallback:false}});
     }
     if (job.status === "completed") return json({job,video:{ready_to_stream:false,processing_state:"error",quality:null,adaptive_streaming:false},message:"The R2 object is missing or its size does not match the saved upload."},502);
     return json({job,video:{ready_to_stream:false,processing_state:"uploading",quality:null,adaptive_streaming:false}});
