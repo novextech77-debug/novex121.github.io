@@ -403,7 +403,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
  if(["series","anime"].includes(selectedTitle?.content_type)&&assetKind==="main"&&!episodeId)throw new Error("Choose the episode this main video belongs to.");
  if(file.size>MAX_UPLOAD_BYTES)throw new Error("The video must be 1 GB or smaller.");
  if(file.size<1)throw new Error("The selected file is empty.");
- if(!/\.(mp4|mkv|mov|avi|flv|ts|ps|mxf|lxf|gxf|3gp|webm|mpg|mpeg|qt)$/i.test(file.name))throw new Error("Unsupported video container.");
+ if(!/\.mp4$/i.test(file.name))throw new Error("Novex R2 uploads accept MP4 video files only. Convert this video to MP4, then upload it again.");
  const{data,error}=await db.auth.getSession();if(error||!data.session)throw new Error("Your session expired. Sign in again.");
  let token=data.session.access_token;
  $("uploadSubmit").disabled=true;$("resumeUpload").disabled=true;$("mediaProgress").hidden=false;
@@ -461,7 +461,7 @@ async function uploadVideoFile(file,recovery=null,overrides={}){
    }
    const complete=await uploadAuthFetch(MEDIA_API+"/v1/admin/uploads/"+encodeURIComponent(saved.jobId)+"/r2/complete",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({parts:saved.parts})});
    const completed=await complete.json().catch(()=>({}));if(!complete.ok)throw new Error(completed.error||"R2 could not complete the video upload.");
-   localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent=completed.video?.adaptive_streaming?"Video stored in R2. Adaptive HLS encoding has started; the original MP4 remains available.":"Video stored in R2. Original MP4 is ready; adaptive encoding could not start, so playback will use the original.";toast(completed.video?.adaptive_streaming?"Upload complete. Adaptive encoding started.":"Upload complete. Original MP4 is ready.");startUploadStatusPolling(saved.jobId);return;
+   localStorage.removeItem("novex_upload_recovery_v1");$("resumeUpload").hidden=true;$("mediaProgress").value=100;$("mediaStatus").textContent=completed.video?.adaptive_streaming?"Video stored in R2. Adaptive HLS encoding has started; the original MP4 remains available.":"Video stored in R2. Original MP4 is ready to play. Adaptive HLS encoding is not enabled for R2 uploads.";toast(completed.video?.adaptive_streaming?"Upload complete. Adaptive encoding started.":"Upload complete. Original MP4 is ready.");startUploadStatusPolling(saved.jobId);return;
   }
   if(!saved){
    const started=await fetch(MEDIA_API+"/v1/admin/uploads",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({title_id:titleId,asset_kind:assetKind,provider:"cloudflare_stream",...(episodeId?{episode_id:episodeId}:{})})});
@@ -609,6 +609,7 @@ $("startBulkUpload").onclick=async()=>{
  const titleId=$("uploadTitle").value,assetKind=$("assetKind").value,title=titles.find(t=>t.id===titleId);
  if(!bulkFiles.length||!title)return toast("Choose a title and at least one file.");
  if(!["series","anime"].includes(title.content_type))return toast("Use the standard movie upload form for movies.");
+ if(bulkFiles.some(file=>!file||file.size<1||file.size>MAX_UPLOAD_BYTES||!/\.mp4$/i.test(file.name)))return toast("Every queued episode must be a valid MP4 file no larger than 1 GB. Remove unsupported files before creating episodes or uploading.");
  
  const rows=[...$("bulkQueue").querySelectorAll(".bulk-upload-row")];
  let autoEpisodes=[];
