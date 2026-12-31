@@ -48,7 +48,7 @@ function setupAdminDropzones(){
   label.addEventListener("drop",event=>{
    event.preventDefault();label.classList.remove("is-dragging");
    const incoming=[...(event.dataTransfer?.files||[])];if(!incoming.length)return;
-   const valid=incoming.filter(file=>{const ok=id==="artworkFile"?/^image\\/(jpeg|png|webp|avif)$/.test(file.type):/^video\\/mp4$/.test(file.type)||/\\.mp4$/i.test(file.name);if(!ok){toast(file.name+": unsupported file type.");return false}if(file.size>maxBytes){toast(file.name+": file exceeds the "+(maxBytes/(1024*1024))+" MB limit.");return false}return true});
+   const valid=(input.multiple?incoming:incoming.slice(0,1)).filter(file=>{const ok=id==="artworkFile"?/^image\\/(jpeg|png|webp|avif)$/.test(file.type):/^video\\/mp4$/.test(file.type)||/\\.mp4$/i.test(file.name);if(!ok){toast(file.name+": unsupported file type.");return false}if(file.size>maxBytes){toast(file.name+": file exceeds the "+(maxBytes/(1024*1024))+" MB limit.");return false}return true});
    if(!valid.length)return;
    const transfer=new DataTransfer();if(input.multiple&&input.files)Array.from(input.files).forEach(file=>transfer.items.add(file));valid.forEach(file=>transfer.items.add(file));
    input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));hint.textContent=valid.length+" file(s) selected";
