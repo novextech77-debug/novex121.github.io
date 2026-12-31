@@ -444,3 +444,20 @@ main>header{background:rgba(10,10,10,.96);border-color:#262626}
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
  .player-controls.is-hidden{transform:none}
 }
+
+/* Fullscreen theatre layout: ensure the expanded player fills the actual viewport. */
+#watchDialog:fullscreen,
+#watchDialog:-webkit-full-screen{
+ position:fixed!important;inset:0!important;margin:0!important;
+ width:100vw!important;height:100vh!important;height:100dvh!important;
+ max-width:none!important;max-height:none!important;
+ border:0!important;border-radius:0!important;
+}
+#watchDialog:fullscreen .player-layout,
+#watchDialog:-webkit-full-screen .player-layout{
+ min-height:0;height:100%;overflow:hidden;
+}
+#watchDialog:fullscreen .player-main,
+#watchDialog:-webkit-full-screen .player-main{
+ min-height:0;overflow-y:auto;
+}
